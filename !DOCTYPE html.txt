@@ -1,0 +1,2882 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quadro Clínico B3 — Diagnóstico Fundamentalista</title>
+
+  <!-- Fonte Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#eff6ff',
+              100: '#dbeafe',
+              500: '#3b82f6',
+              600: '#2563eb',
+              700: '#1d4ed8',
+            },
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- D3.js v7 para visualização de gráficos interativos -->
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+
+  <style>
+    /* Configurações de tipografia tabular para alinhamento preciso de números */
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Scrollbar sutil para tabelas horizontais em mobile */
+    .thin-scroll::-webkit-scrollbar {
+      height: 6px;
+      width: 6px;
+    }
+    .thin-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .thin-scroll::-webkit-scrollbar-thumb {
+      background-color: rgba(148, 163, 184, 0.5);
+      border-radius: 9999px;
+    }
+
+    /* Tooltip flutuante dos gráficos D3 */
+    .chart-tooltip {
+      position: fixed;
+      pointer-events: none;
+      z-index: 60;
+      opacity: 0;
+      transition: opacity 0.12s ease;
+    }
+
+    /* Estilos de transição suave para abas */
+    @keyframes fadeSlideIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .tab-panel {
+      animation: fadeSlideIn 0.22s ease-out;
+    }
+
+    /* Estilos dedicados para impressão / PDF */
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #ffffff !important; color: #0f172a !important; }
+      .print-card {
+        box-shadow: none !important;
+        border: 1px solid #cbd5e1 !important;
+        break-inside: avoid;
+      }
+      .dark .print-card { background: #ffffff !important; color: #0f172a !important; }
+      .overflow-x-auto { overflow: visible !important; }
+      header, nav { position: static !important; }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased overflow-x-hidden transition-colors duration-200 min-h-screen flex flex-col">
+
+  <!-- =========================================================
+       TOAST NOTIFICATION CONTAINER (Sem alert() ou confirm())
+       ========================================================= -->
+  <div id="toast-container" class="fixed bottom-4 right-4 left-4 sm:left-auto z-[70] flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Tooltip global para gráficos D3 -->
+  <div id="d3-tooltip" class="chart-tooltip bg-slate-900/95 dark:bg-slate-800/95 text-white text-xs rounded-xl px-3 py-2 shadow-xl border border-slate-700/80 backdrop-blur-sm max-w-[260px]"></div>
+
+  <!-- =========================================================
+       HEADER / NAVEGAÇÃO PRINCIPAL
+       ========================================================= -->
+  <header class="sticky top-0 z-40 bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800/80 no-print">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3">
+      <!-- Logotipo em SVG inline -->
+      <button type="button" onclick="switchTab('quadro')" class="flex items-center gap-2.5 text-left group shrink-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-600 to-blue-600 flex items-center justify-center shadow-sm shadow-blue-600/20 group-hover:scale-105 transition-transform">
+          <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+          </svg>
+        </div>
+        <div class="leading-tight">
+          <div class="text-sm sm:text-base font-extrabold tracking-tight text-slate-900 dark:text-white flex items-center gap-1.5">
+            Quadro Clínico <span class="text-emerald-600 dark:text-emerald-400">B3</span>
+          </div>
+          <p class="hidden sm:block text-[11px] font-medium text-slate-500 dark:text-slate-400">Diagnóstico Fundamentalista · CVM / 3T26</p>
+        </div>
+      </button>
+
+      <!-- Ações rápidas no topo -->
+      <div class="flex items-center gap-2">
+        <!-- Botão de status do Live Sync + Atualização Rápida -->
+        <button type="button" id="sync-status-btn" onclick="openSyncModal()" title="Abrir Central de Atualização Automática" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200/80 dark:border-slate-700 transition-colors">
+          <span id="sync-dot" class="w-2 h-2 rounded-full bg-slate-400 shrink-0"></span>
+          <span id="sync-label" class="hidden sm:inline whitespace-nowrap">Auto-Sync</span>
+        </button>
+        <button type="button" id="quick-refresh-btn" onclick="syncTickerLive(state.activeTicker, { manual: true })" title="Atualizar cotação e dados do ativo atual" aria-label="Atualizar dados agora" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors">
+          <svg id="quick-refresh-icon" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+        </button>
+        <button type="button" onclick="switchTab('comparador')" class="hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition-colors">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
+          Comparar
+        </button>
+        <button type="button" onclick="openCalculatorModal()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 active:scale-[0.98] shadow-sm shadow-blue-600/20 transition-all">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>
+          <span class="hidden sm:inline">Analisar Outra Ação</span>
+          <span class="sm:hidden">Nova</span>
+        </button>
+        <button type="button" id="theme-toggle" onclick="toggleTheme()" aria-label="Alternar tema claro/escuro" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors">
+          <svg id="icon-moon" class="w-4 h-4 dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <svg id="icon-sun" class="w-4 h-4 hidden dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- =========================================================
+       CONTEÚDO PRINCIPAL
+       ========================================================= -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6">
+
+    <!-- 1. BUSCADOR INTELIGENTE DE TICKERS -->
+    <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-6 shadow-sm no-print">
+      <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+        <div class="flex-1 space-y-2">
+          <label for="ticker-input" class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            Digite o código (ticker) da ação da B3
+          </label>
+          <form id="search-form" class="relative flex flex-col sm:flex-row gap-2.5" autocomplete="off">
+            <div class="relative flex-1">
+              <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              </div>
+              <input
+                id="ticker-input"
+                type="text"
+                placeholder="Ex: ASAI3, PETR4, VALE3, WEGE3, ABEV3, LREN3, MGLU3..."
+                class="w-full pl-10 pr-24 py-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-sm sm:text-base font-semibold uppercase tracking-wide placeholder:normal-case placeholder:font-normal placeholder:tracking-normal text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500 transition-all"
+              />
+              <button
+                type="button"
+                id="clear-search-btn"
+                onclick="clearSearchInput()"
+                class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-xs font-medium text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 px-1.5 py-1 rounded-md"
+              >
+                Limpar
+              </button>
+
+              <!-- Dropdown de autocompletar -->
+              <div
+                id="autocomplete-dropdown"
+                class="hidden absolute left-0 right-0 top-[calc(100%+6px)] z-30 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl overflow-hidden max-h-72 overflow-y-auto thin-scroll"
+              ></div>
+            </div>
+
+            <button
+              type="submit"
+              class="px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white font-semibold text-sm shadow-sm shadow-emerald-600/20 flex items-center justify-center gap-2 transition-all shrink-0"
+            >
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+              Gerar Quadro Clínico
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Chips rápidos de ações carregadas -->
+      <div class="mt-4 pt-3.5 border-t border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center gap-2">
+        <span class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mr-1">Base Verificada:</span>
+        <div id="quick-chips" class="flex flex-wrap gap-1.5"></div>
+      </div>
+    </section>
+
+    <!-- ALERTA CONTEXTUAL (Para tickers não cadastrados / instituições financeiras) -->
+    <div id="contextual-alert" class="hidden"></div>
+
+    <!-- 2. CABEÇALHO EXECUTIVO DA AÇÃO SELECIONADA -->
+    <section id="stock-hero" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 sm:p-6 print-card"></section>
+
+    <!-- 3. BARRA DE ABAS -->
+    <nav class="flex flex-wrap items-center justify-between gap-3 no-print" aria-label="Navegação do diagnóstico">
+      <div class="flex flex-wrap gap-1.5 p-1 bg-slate-200/70 dark:bg-slate-800/70 rounded-xl w-full sm:w-auto overflow-x-auto thin-scroll">
+        <button data-tab="quadro" onclick="switchTab('quadro')" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all whitespace-nowrap">
+          Quadro Clínico
+        </button>
+        <button data-tab="graficos" onclick="switchTab('graficos')" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all whitespace-nowrap">
+          Gráficos
+        </button>
+        <button data-tab="balanco" onclick="switchTab('balanco')" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all whitespace-nowrap">
+          Balanço &amp; DRE
+        </button>
+        <button data-tab="comparador" onclick="switchTab('comparador')" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all whitespace-nowrap">
+          Comparador
+        </button>
+        <button data-tab="calculadora" onclick="switchTab('calculadora')" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all whitespace-nowrap">
+          Entrada Manual
+        </button>
+      </div>
+
+      <!-- Botões de exportação e utilitários -->
+      <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
+        <button type="button" onclick="cloneCurrentToEditor()" class="px-3 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center gap-1.5 transition-colors">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+          Simular / Editar
+        </button>
+        <button type="button" onclick="copyClinicalTable()" class="px-3 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center gap-1.5 transition-colors">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          Copiar
+        </button>
+        <button type="button" onclick="exportClinicalCSV()" class="px-3 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center gap-1.5 transition-colors">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          CSV (Excel)
+        </button>
+        <button type="button" onclick="window.print()" class="px-3 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center gap-1.5 transition-colors">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+          PDF
+        </button>
+      </div>
+    </nav>
+
+    <!-- 4. PAINÉIS DE CONTEÚDO DAS ABAS -->
+    <div id="tab-quadro" class="tab-panel space-y-6"></div>
+    <div id="tab-graficos" class="tab-panel hidden space-y-6"></div>
+    <div id="tab-balanco" class="tab-panel hidden space-y-6"></div>
+    <div id="tab-comparador" class="tab-panel hidden space-y-6"></div>
+    <div id="tab-calculadora" class="tab-panel hidden space-y-6"></div>
+
+  </main>
+
+  <!-- =========================================================
+       FOOTER / AVISO LEGAL
+       ========================================================= -->
+  <footer class="border-t border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/60 mt-10 py-5 px-4 text-center text-xs text-slate-500 dark:text-slate-400">
+    <div class="max-w-7xl mx-auto space-y-1.5">
+      <p>
+        <strong class="text-slate-700 dark:text-slate-300">Fontes da Base Verificada:</strong>
+        Demonstrações financeiras CVM (consolidadas até <strong>3T2026 / 30 set 2026</strong>) compiladas via Dados de Mercado, Calculadora.com.br e Status Invest em dezembro de 2026.
+      </p>
+      <p>
+        Ferramenta de caráter exclusivamente educacional e informativo. Não constitui recomendação de compra, venda ou manutenção de ativos financeiros.
+      </p>
+    </div>
+  </footer>
+
+  <!-- =========================================================
+       MODAL DE DETALHE DO INDICADOR
+       ========================================================= -->
+  <div id="indicator-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs" onclick="if(event.target===this) closeIndicatorModal()">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl w-full max-w-lg overflow-hidden">
+      <div id="indicator-modal-body" class="p-5 sm:p-6 space-y-4"></div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL: CENTRAL DE ATUALIZAÇÃO AUTOMÁTICA (LIVE SYNC)
+       ========================================================= -->
+  <div id="sync-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 backdrop-blur-xs" onclick="if(event.target===this) closeSyncModal()">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div id="sync-modal-body" class="p-4 sm:p-6 space-y-5 overflow-y-auto thin-scroll"></div>
+    </div>
+  </div>
+
+  <!-- Input oculto para importação de snapshot JSON -->
+  <input id="import-json-input" type="file" accept=".json,application/json" class="hidden" onchange="handleImportJsonFile(event)" />
+
+  <!-- =========================================================
+       SCRIPT PRINCIPAL DA APLICAÇÃO
+       ========================================================= -->
+  <script>
+    'use strict';
+
+    /* =========================================================================
+       1. BASE DE DADOS VERIFICADA B3 (CVM / Dados de Mercado — até 3T2026)
+       Valores monetários em R$ bilhões (exceto cotação em R$/ação).
+       Passivo Exigível (PE) = PC + PNC; Endiv. Quant = PE / AT; Qual = PC / PE
+       Liquidez Imediata = Caixa e eq. / PC (padrão Dados de Mercado/CVM)
+       Liquidez Geral = (AC + RLP_est) / PE, onde RLP_est = ANC - (Inv+Imob+Int)
+       ========================================================================= */
+    const VERIFIED_STOCKS = {
+      ASAI3: {
+        ticker: 'ASAI3',
+        name: 'Assaí Atacadista',
+        legalName: 'Sendas Distribuidora S.A.',
+        cnpj: '06.057.223/0001-71',
+        sector: 'Consumo não Cíclico',
+        subsector: 'Atacarejo / Alimentos',
+        origin: 'CVM / Dados de Mercado',
+        lastBalance: '30 Set, 2026 (3T26)',
+        quote: 9.91,
+        changePct: 0.41,
+        quoteDate: '11 Dez, 2026',
+        marketCapB: 13.42,
+        range52w: [7.02, 13.98],
+        pe: 11.21,
+        pvp: 2.01,
+        roicAdj: 22.67,
+        riUrl: 'https://ri.assai.com.br',
+        ifrs16Note: true,
+        isFinancial: false,
+        annualPeriods: ['2020', '2021', '2022', '2023', '2024', '2025', '3T26'],
+        data: {
+          '2020': { at: 18.82, ac: 8.35, caixa: 3.53, aplic: 0, est: 3.74, anc: 10.47, rlp: 1.181, pc: 8.72, pnc: 8.69, pl: 1.41, rl: 36.04, resFin: -0.443, ll: 1.56, db: 7.831, dl: 4.299 },
+          '2021': { at: 22.85, ac: 8.77, caixa: 2.55, aplic: 0, est: 4.38, anc: 14.08, rlp: 1.081, pc: 8.64, pnc: 11.44, pl: 2.77, rl: 41.90, resFin: -0.730, ll: 1.61, db: 8.033, dl: 5.483 },
+          '2022': { at: 40.62, ac: 14.18, caixa: 5.84, aplic: 0, est: 6.47, anc: 26.44, rlp: 1.407, pc: 16.42, pnc: 20.31, pl: 3.90, rl: 54.52, resFin: -1.510, ll: 1.22, db: 12.591, dl: 6.749 },
+          '2023': { at: 43.18, ac: 14.62, caixa: 5.46, aplic: 0, est: 6.66, anc: 28.56, rlp: 1.156, pc: 16.43, pnc: 22.12, pl: 4.63, rl: 66.50, resFin: -2.730, ll: 0.71, db: 15.184, dl: 9.725 },
+          '2024': { at: 45.59, ac: 16.45, caixa: 5.63, aplic: 0, est: 7.13, anc: 29.14, rlp: 1.196, pc: 16.31, pnc: 24.03, pl: 5.25, rl: 73.82, resFin: -2.910, ll: 0.769, db: 16.565, dl: 10.937 },
+          '2025': { at: 47.83, ac: 17.80, caixa: 5.85, aplic: 0, est: 7.50, anc: 30.02, rlp: 2.504, pc: 16.82, pnc: 25.45, pl: 5.55, rl: 77.31, resFin: -3.390, ll: 0.497, db: 16.299, dl: 10.445 },
+          '3T26': { at: 46.77, ac: 17.82, caixa: 4.28, aplic: 0, est: 8.60, anc: 28.95, rlp: 2.057, pc: 17.07, pnc: 23.03, pl: 6.68, rl: 77.61, resFin: -3.340, ll: 1.20, db: 15.644, dl: 11.366 },
+        },
+        quarterlyPeriods: ['4T25', '1T26', '2T26', '3T26'],
+        quarterlyData: {
+          '4T25': { at: 47.83, ac: 17.80, caixa: 5.85, aplic: 0, est: 7.50, anc: 30.02, rlp: 2.504, pc: 16.82, pnc: 25.45, pl: 5.55, rl: 20.80, resFin: -0.880, ll: 0.009, db: 16.299, dl: 10.445 },
+          '1T26': { at: 47.20, ac: 17.41, caixa: 4.37, aplic: 0, est: 7.82, anc: 29.79, rlp: 2.386, pc: 15.79, pnc: 25.52, pl: 5.89, rl: 18.64, resFin: -0.870, ll: 0.320, db: 16.380, dl: 12.010 },
+          '2T26': { at: 46.63, ac: 17.24, caixa: 4.47, aplic: 0, est: 7.87, anc: 29.39, rlp: 2.273, pc: 15.35, pnc: 24.93, pl: 6.35, rl: 19.18, resFin: -0.732, ll: 0.484, db: 16.290, dl: 11.820 },
+          '3T26': { at: 46.77, ac: 17.82, caixa: 4.28, aplic: 0, est: 8.60, anc: 28.95, rlp: 2.057, pc: 17.07, pnc: 23.03, pl: 6.68, rl: 19.00, resFin: -0.860, ll: 0.384, db: 15.644, dl: 11.366 },
+        },
+        commentary: {
+          strengths: [
+            'Giro do Ativo de 1,66× é típico de atacarejo de alta eficiência e mantém tendência de recuperação após o salto de ativos na conversão das lojas Extra (2022).',
+            'Liquidez Corrente voltou acima de 1,00× (1,04× no 3T26), encerrando o aperto visto em 2022–2023 (0,86×–0,89×), com capital de giro positivo (+R$ 754 mi).',
+            'Lucro líquido em 12 meses (R$ 1,20 bi) mais que dobrou frente ao fechamento de 2025 (R$ 497 mi), puxando ROE de volta a 17,9% no 3T26.',
+            'Perfil alongado da dívida: 57,4% do Passivo Exigível está no longo prazo (PC/PE caiu para 42,6%).',
+          ],
+          risks: [
+            'Alavancagem total elevada (PE/AT de 85,7%, embora caindo frente aos 92,5% de 2020) amplificada pelo reconhecimento de arrendamentos IFRS 16.',
+            'Despesa financeira líquida pesada (R$ 3,34 bi nos últimos 12 meses) ainda consome ~70% do EBIT, comprimindo a margem líquida para 1,55%.',
+            'Dependência de estoques no curto prazo: Liquidez Seca em 0,54× e Liquidez Imediata caiu para 0,25× no 3T26.',
+          ],
+          verdict: 'Perfil operacional sólido e em clara recuperação de resultados ao longo de 2026 (lucros trimestrais consistentes de R$ 320 mi a R$ 484 mi no 1T–3T26), porém ainda estruturalmente alavancado e sensível à taxa Selic. A tese depende da continuidade da desalavancagem financeira.',
+        },
+      },
+
+      PETR4: {
+        ticker: 'PETR4',
+        name: 'Petrobras',
+        legalName: 'Petróleo Brasileiro S.A.',
+        cnpj: '33.000.167/0001-01',
+        sector: 'Petróleo, Gás e Biocombustíveis',
+        subsector: 'Exploração, Refino e Distribuição',
+        origin: 'CVM / Dados de Mercado',
+        lastBalance: '30 Set, 2026 (3T26)',
+        quote: 39.04,
+        changePct: -1.29,
+        quoteDate: '15 Dez, 2026',
+        marketCapB: 503.18,
+        range52w: [28.08, 57.97],
+        pe: 3.58,
+        pvp: 1.00,
+        roicAdj: 21.41,
+        riUrl: 'https://www.investidorpetrobras.com.br',
+        ifrs16Note: true,
+        isFinancial: false,
+        annualPeriods: ['2020', '2021', '2022', '2023', '2024', '2025', '3T26'],
+        data: {
+          '2020': { at: 987.42, ac: 142.32, caixa: 60.86, aplic: 3.42, est: 29.50, anc: 845.10, rlp: null, pc: 136.28, pnc: 540.00, pl: 311.16, rl: 272.10, resFin: null, ll: 6.26, db: 392.55, dl: 328.27 },
+          '2021': { at: 972.95, ac: 168.25, caixa: 58.41, aplic: 3.63, est: 40.49, anc: 804.70, rlp: null, pc: 134.92, pnc: 448.44, pl: 389.59, rl: 452.60, resFin: null, ll: 107.26, db: 327.82, dl: 265.78 },
+          '2022': { at: 976.71, ac: 163.05, caixa: 41.72, aplic: 14.47, est: 45.80, anc: 813.66, rlp: null, pc: 163.73, pnc: 448.59, pl: 364.39, rl: 641.20, resFin: null, ll: 189.00, db: 280.70, dl: 224.51 },
+          '2023': { at: 1050.00, ac: 157.08, caixa: 61.61, aplic: 13.65, est: 37.18, anc: 893.81, rlp: null, pc: 163.93, pnc: 504.06, pl: 382.01, rl: 512.00, resFin: null, ll: 125.17, db: 303.06, dl: 227.80 },
+          '2024': { at: 1120.00, ac: 135.21, caixa: 20.25, aplic: 26.40, est: 41.55, anc: 989.59, rlp: null, pc: 194.81, pnc: 559.25, pl: 365.94, rl: 490.80, resFin: null, ll: 37.01, db: 373.47, dl: 326.82 },
+          '2025': { at: 1220.00, ac: 140.03, caixa: 35.61, aplic: 15.00, est: 45.17, anc: 1080.00, rlp: null, pc: 198.37, pnc: 605.21, pl: 416.42, rl: 497.50, resFin: null, ll: 110.61, db: 384.03, dl: 333.42 },
+          '3T26': { at: 1330.00, ac: 181.76, caixa: 35.57, aplic: 27.07, est: 56.28, anc: 1140.00, rlp: 149.58, pc: 202.39, pnc: 620.63, pl: 506.98, rl: 589.90, resFin: null, ll: 140.69, db: 362.51, dl: 299.87 },
+        },
+        commentary: {
+          strengths: [
+            'Rentabilidade excepcional para o porte: ROE de 27,8%, ROA de 10,6% e Margem Líquida de 23,8% no TTM 3T26.',
+            'Qualidade da dívida saudável: 75,4% do Passivo Exigível concentra-se no longo prazo (PC/PE em apenas 24,6%).',
+            'Retomada da geração de receita (R$ 589,9 bi) e do lucro (R$ 140,7 bi) após o vale de 2024, com múltiplos descontados (P/L 3,58× e P/VP 1,00×).',
+          ],
+          risks: [
+            'Liquidez Corrente abaixo de 1,00× (0,90× no 3T26), embora tenha melhorado frente a 2024–2025 (0,69×–0,71×).',
+            'Alta imobilização de capital (R$ 973 bi em imobilizado) mantém o Giro do Ativo naturalmente baixo (0,44×) e exige Capex contínuo.',
+            'Exposição estrutural ao preço do barril de petróleo (Brent), câmbio e risco de governança estatal.',
+          ],
+          verdict: 'Máquina de geração de lucro e caixa com estrutura de dívida bem alongada e múltiplos historicamente baixos. A liquidez corrente inferior a 1× reflete gestão agressiva de capital de giro e dividendos/Capex, sendo mitigada pela elevada geração operacional.',
+        },
+      },
+
+      VALE3: {
+        ticker: 'VALE3',
+        name: 'Vale',
+        legalName: 'Vale S.A.',
+        cnpj: '33.592.510/0001-54',
+        sector: 'Materiais Básicos',
+        subsector: 'Mineração / Minerais Metálicos',
+        origin: 'CVM / Dados de Mercado',
+        lastBalance: '30 Set, 2026 (3T26)',
+        quote: 57.99,
+        changePct: 1.15,
+        quoteDate: '11 Dez, 2026',
+        marketCapB: 257.43,
+        range52w: [55.19, 87.92],
+        pe: 117.65,
+        pvp: 1.32,
+        roicAdj: 16.53,
+        riUrl: 'https://www.vale.com/pt/investidores',
+        ifrs16Note: false,
+        isFinancial: false,
+        annualPeriods: ['2020', '2021', '2022', '2023', '2024', '2025', '3T26'],
+        data: {
+          '2020': { at: 478.13, ac: 126.81, caixa: 70.09, aplic: 0, est: 21.10, anc: 351.32, rlp: 78.61, pc: 75.84, pnc: 221.30, pl: 180.99, rl: 208.60, resFin: null, ll: 24.91, db: 78.09, dl: 8.00 },
+          '2021': { at: 499.13, ac: 124.80, caixa: 65.41, aplic: 1.03, est: 24.43, anc: 374.33, rlp: 80.27, pc: 84.81, pnc: 217.26, pl: 197.06, rl: 293.50, resFin: null, ll: 121.33, db: 76.91, dl: 10.47 },
+          '2022': { at: 453.39, ac: 81.01, caixa: 24.71, aplic: 0.32, est: 23.39, anc: 372.38, rlp: 75.11, pc: 72.48, pnc: 186.01, pl: 194.90, rl: 226.50, resFin: null, ll: 96.33, db: 66.33, dl: 41.30 },
+          '2023': { at: 455.98, ac: 90.53, caixa: 17.47, aplic: 0.25, est: 22.68, anc: 365.45, rlp: 65.78, pc: 70.95, pnc: 186.71, pl: 198.32, rl: 208.10, resFin: null, ll: 40.56, db: 67.40, dl: 49.68 },
+          '2024': { at: 496.32, ac: 83.48, caixa: 30.67, aplic: 0.33, est: 28.51, anc: 412.85, rlp: 71.99, pc: 81.06, pnc: 201.54, pl: 213.72, rl: 206.00, resFin: null, ll: 30.43, db: 96.01, dl: 65.01 },
+          '2025': { at: 476.09, ac: 100.64, caixa: 40.56, aplic: 1.07, est: 32.67, anc: 375.45, rlp: 58.48, pc: 87.32, pnc: 199.84, pl: 188.93, rl: 213.60, resFin: null, ll: 11.81, db: 103.46, dl: 61.83 },
+          '3T26': { at: 458.20, ac: 87.79, caixa: 25.08, aplic: 1.01, est: 31.39, anc: 370.40, rlp: 52.00, pc: 79.62, pnc: 178.86, pl: 199.72, rl: 215.80, resFin: null, ll: 0.56, db: 93.94, dl: 67.85 },
+        },
+        commentary: {
+          strengths: [
+            'Balanço patrimonial sólido: Liquidez Corrente acima de 1,00× em toda a série (1,10× no 3T26) e Endividamento Quantitativo controlado (56,4% do Ativo).',
+            'Perfil de vencimentos bem distribuído: apenas 30,8% do Passivo Exigível vence no curto prazo.',
+            'ROIC ajustado operacional segue robusto (16,53%), evidenciando que a operação principal de minério ainda gera forte retorno apesar do impacto no lucro líquido contábil.',
+          ],
+          risks: [
+            'Compressão severa do Lucro Líquido contábil (de R$ 121,3 bi em 2021 para R$ 0,56 bi no TTM 3T26), derrubando ROE para 0,28% e elevando P/L para 117,7×.',
+            'Aumento gradual da Dívida Líquida desde 2020 (de R$ 8,0 bi para R$ 67,9 bi no 3T26), somado a provisões ligadas a reparações/revisões de ativos.',
+            'Forte ciclicidade ligada ao minério de ferro e à atividade industrial/imobiliária da China.',
+          ],
+          verdict: 'Estrutura financeira saudável e resiliente, mas vivendo um momento contábil atipicamente pressionado na última linha. A diferença entre ROIC ajustado saudável (16,5%) e ROE contábil próximo de zero exige atenção especial a itens não recorrentes e provisões antes de julgar múltiplos como P/L.',
+        },
+      },
+
+      WEGE3: {
+        ticker: 'WEGE3',
+        name: 'WEG',
+        legalName: 'WEG S.A.',
+        cnpj: '84.429.695/0001-11',
+        sector: 'Bens Industriais',
+        subsector: 'Máquinas e Equipamentos',
+        origin: 'CVM / Dados de Mercado',
+        lastBalance: '30 Set, 2026 (3T26)',
+        quote: 47.48,
+        changePct: -0.11,
+        quoteDate: '11 Dez, 2026',
+        marketCapB: 199.29,
+        range52w: [41.62, 53.73],
+        pe: 31.79,
+        pvp: 9.99,
+        roicAdj: 23.45,
+        riUrl: 'https://ri.weg.net',
+        ifrs16Note: false,
+        isFinancial: false,
+        annualPeriods: ['2020', '2021', '2022', '2023', '2024', '2025', '3T26'],
+        data: {
+          '2020': { at: 19.93, ac: 12.56, caixa: 3.89, aplic: 0.59, est: 3.74, anc: 7.37, rlp: 0.889, pc: 5.89, pnc: 2.11, pl: 11.93, rl: 17.47, resFin: null, ll: 2.40, db: 1.69, dl: -2.80 },
+          '2021': { at: 23.93, ac: 15.95, caixa: 2.71, aplic: 0.50, est: 6.50, anc: 7.99, rlp: 0.939, pc: 7.93, pnc: 1.99, pl: 14.01, rl: 23.60, resFin: null, ll: 3.66, db: 1.79, dl: -1.43 },
+          '2022': { at: 28.13, ac: 19.65, caixa: 4.45, aplic: 0.53, est: 7.64, anc: 8.48, rlp: 0.679, pc: 10.26, pnc: 2.62, pl: 15.25, rl: 29.90, resFin: null, ll: 4.27, db: 3.46, dl: -1.52 },
+          '2023': { at: 31.50, ac: 21.56, caixa: 6.49, aplic: 0.59, est: 7.12, anc: 9.93, rlp: 1.093, pc: 11.22, pnc: 2.42, pl: 17.86, rl: 32.50, resFin: null, ll: 5.87, db: 2.84, dl: -4.25 },
+          '2024': { at: 41.49, ac: 27.22, caixa: 7.35, aplic: 0.65, est: 9.90, anc: 14.27, rlp: 1.448, pc: 15.45, pnc: 2.91, pl: 23.13, rl: 38.00, resFin: null, ll: 6.32, db: 3.60, dl: -4.40 },
+          '2025': { at: 42.65, ac: 26.91, caixa: 6.30, aplic: 0.98, est: 9.91, anc: 15.73, rlp: 1.373, pc: 17.39, pnc: 6.70, pl: 18.56, rl: 40.80, resFin: null, ll: 6.78, db: 4.59, dl: -2.69 },
+          '3T26': { at: 45.64, ac: 28.42, caixa: 5.48, aplic: 0.86, est: 11.14, anc: 17.22, rlp: 1.65, pc: 18.47, pnc: 5.80, pl: 21.37, rl: 40.70, resFin: null, ll: 6.69, db: 3.75, dl: -2.59 },
+        },
+        commentary: {
+          strengths: [
+            'Combinação rara de crescimento e rentabilidade de elite: ROE de 31,3%, ROA de 14,7% e Margem Líquida de 16,4% no 3T26.',
+            'Posição de caixa líquido estrutural (Dívida Líquida negativa de -R$ 2,59 bi), praticamente blindada contra juros altos.',
+            'Liquidez folgada em toda a série: Corrente em 1,54×, Seca em 0,94× e Geral em 1,24×.',
+          ],
+          risks: [
+            'Qualidade do passivo mais curta (PC/PE subiu para 76,1%), porém composta majoritariamente por obrigações operacionais/fornecedores e adiantamentos — não dívida bancária.',
+            'Liquidez Corrente e Seca recuaram gradualmente desde 2020 (2,13× → 1,54×), acompanhando aquisições e expansão internacional.',
+            'Valuation exigente (P/L 31,8× e P/VP 9,99×) oferece menor margem de segurança caso o crescimento desacelere.',
+          ],
+          verdict: 'Quadro clínico padrão-ouro da B3 ("blue chip" de qualidade). Apresenta caixa líquido, rentabilidade altíssima e consistência exemplar de margens. A única cautela do analista recai sobre o preço pago (múltiplos esticados).',
+        },
+      },
+
+      ABEV3: {
+        ticker: 'ABEV3',
+        name: 'Ambev',
+        legalName: 'Ambev S.A.',
+        cnpj: '07.526.557/0001-00',
+        sector: 'Consumo não Cíclico',
+        subsector: 'Cervejas e Refrigerantes',
+        origin: 'CVM / Dados de Mercado',
+        lastBalance: '30 Set, 2026 (3T26)',
+        quote: 15.13,
+        changePct: -0.39,
+        quoteDate: '16 Dez, 2026',
+        marketCapB: 234.28,
+        range52w: [12.72, 16.49],
+        pe: 15.31,
+        pvp: 2.65,
+        roicAdj: 20.74,
+        riUrl: 'https://ri.ambev.com.br',
+        ifrs16Note: false,
+        isFinancial: false,
+        annualPeriods: ['2020', '2021', '2022', '2023', '2024', '2025', '3T26'],
+        data: {
+          '2020': { at: 125.20, ac: 35.34, caixa: 17.09, aplic: 1.70, est: 7.61, anc: 89.85, rlp: 17.14, pc: 33.48, pnc: 16.57, pl: 75.15, rl: 58.38, resFin: null, ll: 11.73, db: 4.79, dl: -14.00 },
+          '2021': { at: 138.60, ac: 38.63, caixa: 16.63, aplic: 1.91, est: 11.00, anc: 99.98, rlp: 19.35, pc: 38.87, pnc: 15.72, pl: 84.01, rl: 72.90, resFin: null, ll: 13.13, db: 3.10, dl: -15.44 },
+          '2022': { at: 137.96, ac: 37.82, caixa: 14.93, aplic: 0.45, est: 12.92, anc: 100.14, rlp: 19.93, pc: 40.54, pnc: 14.09, pl: 83.33, rl: 79.70, resFin: null, ll: 14.89, db: 3.77, dl: -11.61 },
+          '2023': { at: 132.64, ac: 36.56, caixa: 16.06, aplic: 0.28, est: 9.62, anc: 96.08, rlp: 21.11, pc: 41.00, pnc: 11.50, pl: 80.14, rl: 79.70, resFin: null, ll: 14.95, db: 3.50, dl: -12.84 },
+          '2024': { at: 162.51, ac: 54.16, caixa: 28.60, aplic: 1.24, est: 11.69, anc: 108.35, rlp: 20.91, pc: 49.39, pnc: 13.54, pl: 99.58, rl: 89.50, resFin: null, ll: 14.86, db: 3.45, dl: -26.39 },
+          '2025': { at: 145.09, ac: 43.88, caixa: 18.64, aplic: 1.68, est: 10.52, anc: 101.21, rlp: 20.50, pc: 45.60, pnc: 10.71, pl: 88.78, rl: 88.20, resFin: null, ll: 15.98, db: 3.39, dl: -16.93 },
+          '3T26': { at: 141.57, ac: 43.15, caixa: 19.19, aplic: 2.73, est: 9.98, anc: 98.42, rlp: 21.45, pc: 40.72, pnc: 9.41, pl: 91.44, rl: 89.00, resFin: null, ll: 16.25, db: 2.71, dl: -19.20 },
+        },
+        commentary: {
+          strengths: [
+            'Fortaleza de caixa: Dívida Líquida fortemente negativa (-R$ 19,2 bi) e Liquidez Imediata elevada (0,47×), financiando dividendos com tranquilidade.',
+            'Baixíssimo Endividamento Quantitativo (PE/AT de apenas 35,4% no 3T26), um dos menores entre gigantes da B3.',
+            'Margens sólidas e estáveis (Margem Líquida 18,3% e ROE 17,8%), além de Liquidez Corrente recuperada acima de 1,00× (1,06×).',
+          ],
+          risks: [
+            'Concentração do Passivo Exigível no curto prazo (81,2%), ainda que puxada por fornecedores (~R$ 19,9 bi) e impostos operacionais — não por dívida financeira.',
+            'Crescimento maduro: receita líquida estagnada entre R$ 88 bi e R$ 90 bi desde 2024.',
+            'Giro do Ativo relativamente baixo (0,63×), influenciado pelo alto peso de intangível/ágio (R$ 50,5 bi) no balanço.',
+          ],
+          verdict: 'Perfil defensivo clássico de geração de caixa, risco financeiro mínimo e rentabilidade consistente. Excelente saúde patrimonial, porém com menor vetor de crescimento acelerado quando comparada a pares em expansão.',
+        },
+      },
+
+      LREN3: {
+        ticker: 'LREN3',
+        name: 'Lojas Renner',
+        legalName: 'Lojas Renner S.A.',
+        cnpj: '92.754.738/0001-62',
+        sector: 'Consumo Cíclico',
+        subsector: 'Varejo de Moda e Vestuário',
+        origin: 'CVM / Dados de Mercado',
+        lastBalance: '30 Set, 2026 (3T26)',
+        quote: 9.03,
+        changePct: 1.80,
+        quoteDate: '09 Dez, 2026',
+        marketCapB: 9.09,
+        range52w: [8.87, 15.42],
+        pe: 6.22,
+        pvp: 0.89,
+        roicAdj: 23.79,
+        riUrl: 'https://www.lojasrennersa.com.br',
+        ifrs16Note: true,
+        isFinancial: false,
+        annualPeriods: ['2020', '2021', '2022', '2023', '2024', '2025', '3T26'],
+        data: {
+          '2020': { at: 14.64, ac: 8.90, caixa: 2.07, aplic: 0.61, est: 1.38, anc: 5.75, rlp: 0.96, pc: 5.64, pnc: 3.50, pl: 5.50, rl: 7.54, resFin: null, ll: 1.096, db: 3.38, dl: 0.71 },
+          '2021': { at: 21.41, ac: 13.98, caixa: 5.49, aplic: 0.46, est: 1.61, anc: 7.43, rlp: 1.13, pc: 7.95, pnc: 3.65, pl: 9.81, rl: 10.57, resFin: null, ll: 0.633, db: 3.47, dl: -2.48 },
+          '2022': { at: 21.15, ac: 13.05, caixa: 2.85, aplic: 0.66, est: 1.84, anc: 8.10, rlp: 1.02, pc: 7.00, pnc: 4.06, pl: 10.09, rl: 13.27, resFin: null, ll: 1.29, db: 2.41, dl: -1.10 },
+          '2023': { at: 20.49, ac: 12.19, caixa: 2.53, aplic: 0.57, est: 1.77, anc: 8.30, rlp: 1.28, pc: 7.49, pnc: 2.95, pl: 10.05, rl: 13.65, resFin: null, ll: 0.976, db: 1.93, dl: -1.18 },
+          '2024': { at: 20.36, ac: 12.32, caixa: 1.93, aplic: 0.85, est: 1.93, anc: 8.05, rlp: 1.23, pc: 7.65, pnc: 1.94, pl: 10.77, rl: 14.43, resFin: null, ll: 1.20, db: 0.95, dl: -1.83 },
+          '2025': { at: 19.63, ac: 11.63, caixa: 0.98, aplic: 0.92, est: 1.87, anc: 7.99, rlp: 1.31, pc: 6.86, pnc: 2.31, pl: 10.46, rl: 15.84, resFin: null, ll: 1.46, db: 0.38, dl: -1.52 },
+          '3T26': { at: 18.95, ac: 11.06, caixa: 1.31, aplic: 0.71, est: 2.24, anc: 7.89, rlp: 1.22, pc: 6.61, pnc: 2.13, pl: 10.21, rl: 15.93, resFin: null, ll: 1.46, db: 0.85, dl: -1.17 },
+        },
+        commentary: {
+          strengths: [
+            'Balanço mais conservador do varejo listado: Caixa Líquido de R$ 1,17 bi, Liquidez Corrente de 1,67× e Seca de 1,33×.',
+            'Endividamento Quantitativo em queda consistente (62,4% em 2020 → 46,1% no 3T26).',
+            'Recuperação consistente de eficiência (Giro 0,51× → 0,84×) e rentabilidade (ROE 6,5% em 2021 → 14,3% no 3T26), negociando abaixo do valor patrimonial (P/VP 0,89× e P/L 6,22×).',
+          ],
+          risks: [
+            'Liquidez Imediata caiu para 0,20× (caixa mais enxuto que em 2021, embora reforçado por R$ 710 mi em aplicações financeiras).',
+            'Perfil de vencimento curto (PC/PE em 75,6%), natural em varejo de moda pelo peso de fornecedores e operações da Realize.',
+            'Sensibilidade ao ciclo de consumo discricionário, crédito ao consumidor (inadimplência) e concorrência cross-border.',
+          ],
+          verdict: 'Destaque de disciplina financeira no varejo brasileiro: desalavancada, líquida, com margens sólidas (9,2%) e melhora operacional contínua. O desconto em múltiplos (P/VP < 1×) reflete o ceticismo macroeconômico com o consumo.',
+        },
+      },
+
+      MGLU3: {
+        ticker: 'MGLU3',
+        name: 'Magazine Luiza',
+        legalName: 'Magazine Luiza S.A.',
+        cnpj: '47.960.950/0001-21',
+        sector: 'Consumo Cíclico',
+        subsector: 'Varejo Multicanal / Eletrodomésticos',
+        origin: 'CVM / Dados de Mercado',
+        lastBalance: '30 Set, 2026 (3T26)',
+        quote: 8.50,
+        changePct: -2.52,
+        quoteDate: '10 Dez, 2026',
+        marketCapB: 6.60,
+        range52w: [3.88, 13.58],
+        pe: -973.22,
+        pvp: 0.59,
+        roicAdj: 6.13,
+        riUrl: 'https://ri.magazineluiza.com.br',
+        ifrs16Note: true,
+        isFinancial: false,
+        annualPeriods: ['2020', '2021', '2022', '2023', '2024', '2025', '3T26'],
+        data: {
+          '2020': { at: 24.65, ac: 16.80, caixa: 1.68, aplic: 1.22, est: 5.93, anc: 7.85, rlp: 1.85, pc: 13.42, pnc: 3.90, pl: 7.33, rl: 29.18, resFin: null, ll: 0.391, db: 1.69, dl: -1.22 },
+          '2021': { at: 38.38, ac: 24.51, caixa: 2.57, aplic: 1.56, est: 9.11, anc: 13.87, rlp: 3.85, pc: 15.26, pnc: 11.86, pl: 11.26, rl: 35.28, resFin: null, ll: 0.589, db: 6.79, dl: 2.67 },
+          '2022': { at: 37.77, ac: 21.94, caixa: 2.42, aplic: 0.30, est: 7.79, anc: 15.83, rlp: 5.59, pc: 14.84, pnc: 12.28, pl: 10.65, rl: 37.31, resFin: null, ll: -0.500, db: 7.11, dl: 4.38 },
+          '2023': { at: 37.46, ac: 20.22, caixa: 2.59, aplic: 0.78, est: 7.50, anc: 17.23, rlp: 7.23, pc: 17.41, pnc: 10.44, pl: 9.61, rl: 36.77, resFin: null, ll: -0.978, db: 7.35, dl: 3.98 },
+          '2024': { at: 37.31, ac: 19.55, caixa: 1.83, aplic: 0.34, est: 7.61, anc: 17.76, rlp: 7.24, pc: 16.71, pnc: 9.28, pl: 11.32, rl: 38.03, resFin: null, ll: 0.449, db: 4.58, dl: 2.42 },
+          '2025': { at: 37.91, ac: 19.84, caixa: 1.58, aplic: 0.46, est: 7.18, anc: 18.07, rlp: 7.29, pc: 17.18, pnc: 9.45, pl: 11.28, rl: 38.70, resFin: null, ll: 0.205, db: 4.94, dl: 2.91 },
+          '3T26': { at: 36.55, ac: 17.65, caixa: 1.58, aplic: 0.47, est: 7.37, anc: 18.89, rlp: 8.07, pc: 16.26, pnc: 9.12, pl: 11.17, rl: 38.20, resFin: null, ll: -0.007, db: 5.16, dl: 3.11 },
+        },
+        commentary: {
+          strengths: [
+            'Giro do Ativo acima de 1,00× (1,05× no 3T26), recuperado em relação a 2021 (0,92×).',
+            'Liquidez Corrente ainda acima de 1,00× (1,09×) com Capital de Giro positivo (+R$ 1,39 bi) e redução da dívida bruta frente ao pico de 2023 (R$ 7,35 bi → R$ 5,16 bi).',
+            'Negociação abaixo do valor patrimonial (P/VP 0,59×), já refletindo parte relevante do ceticismo do mercado.',
+          ],
+          risks: [
+            'Rentabilidade praticamente nula no TTM 3T26 (Margem Líquida -0,02% e ROE -0,06%), após breve recuperação em 2024.',
+            'Erosão contínua de liquidez: Corrente (1,61× em 2021 → 1,09×), Seca (1,01× → 0,63×) e Imediata (0,17× → 0,10×).',
+            'Passivo Exigível elevado (69,4% do Ativo) e fortemente concentrado no curto prazo (PC/PE em 64,1%), com alta sensibilidade à Selic e à inadimplência de bens duráveis.',
+          ],
+          verdict: 'Caso clássico de reestruturação em ambiente de juros elevados. Conseguiu estancar os prejuízos severos de 2022–2023, mas segue no ponto de equilíbrio (breakeven), com colchão de liquidez mais apertado e margens vulneráveis.',
+        },
+      },
+    };
+
+    // Lista de bancos e seguradoras conhecidos para alerta metodológico inteligente
+    const KNOWN_FINANCIAL_TICKERS = new Set([
+      'ITUB4','ITUB3','BBDC4','BBDC3','BBAS3','SANB11','SANB4','SANB3',
+      'BPAC11','BRSR6','ABCB4','BMGB4','BPAN4','BBSE3','CXSE3','PSSA3','IRBR3','ITSA4'
+    ]);
+
+    /* =========================================================================
+       2. ESTADO GLOBAL E PERSISTÊNCIA LOCAL (localStorage)
+       ========================================================================= */
+    const STORAGE_KEY_CUSTOM = 'quadro_clinico_b3_custom_v1';
+    const STORAGE_KEY_THEME = 'quadro_clinico_b3_theme_v1';
+    const STORAGE_KEY_SYNC = 'quadro_clinico_b3_sync_v1';
+    const STORAGE_KEY_OVERLAY = 'quadro_clinico_b3_live_overlay_v1';
+
+    // Tickers liberados pela brapi.dev sem necessidade de token (uso direto no navegador)
+    const FREE_NO_TOKEN_TICKERS = new Set(['PETR4', 'VALE3', 'MGLU3', 'ITUB4']);
+
+    let syncTimerId = null;
+    let countdownTimerId = null;
+    let resetCacheConfirmArmed = false;
+
+    let state = {
+      activeTicker: 'ASAI3',
+      activeTab: 'quadro',
+      periodMode: 'annual', // 'annual' | 'quarterly'
+      annualizeQuarterly: false,
+      showStats: true,
+      compareA: 'ASAI3',
+      compareB: 'LREN3',
+      customStocks: {},
+      liveOverlays: {},
+      manualDraftTicker: '',
+      manualPeriodRows: null,
+      isSyncing: false,
+      nextSyncAt: null,
+      syncConfig: {
+        autoUpdateOnLoad: true,
+        intervalMin: 30, // 0 = desligado | 5 | 15 | 30 | 60 | 360
+        syncStatements: true,
+        brapiToken: '',
+        feedUrl: '',
+        lastGlobalSync: null,
+        logs: [],
+      },
+    };
+
+    /**
+     * Carrega ações customizadas salvas no localStorage do navegador.
+     */
+    function loadCustomStocks() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_CUSTOM);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            state.customStocks = parsed;
+          }
+        }
+      } catch (err) {
+        console.warn('Falha ao ler customStocks do localStorage:', err);
+      }
+    }
+
+    function saveCustomStocks() {
+      try {
+        localStorage.setItem(STORAGE_KEY_CUSTOM, JSON.stringify(state.customStocks));
+      } catch (err) {
+        console.warn('Falha ao salvar customStocks:', err);
+      }
+    }
+
+    /**
+     * Carrega configurações e histórico do Live Sync.
+     */
+    function loadSyncConfig() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_SYNC);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            state.syncConfig = {
+              ...state.syncConfig,
+              ...parsed,
+              logs: Array.isArray(parsed.logs) ? parsed.logs.slice(0, 20) : [],
+            };
+          }
+        }
+      } catch (err) {
+        console.warn('Falha ao ler syncConfig:', err);
+      }
+    }
+
+    function saveSyncConfig() {
+      try {
+        localStorage.setItem(STORAGE_KEY_SYNC, JSON.stringify(state.syncConfig));
+      } catch (err) {
+        console.warn('Falha ao salvar syncConfig:', err);
+      }
+    }
+
+    /**
+     * Carrega cache persistente de atualizações ao vivo (cotações, múltiplos e novos períodos).
+     */
+    function loadLiveOverlays() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_OVERLAY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            state.liveOverlays = parsed;
+          }
+        }
+      } catch (err) {
+        console.warn('Falha ao ler liveOverlays:', err);
+      }
+    }
+
+    function saveLiveOverlays() {
+      try {
+        localStorage.setItem(STORAGE_KEY_OVERLAY, JSON.stringify(state.liveOverlays));
+      } catch (err) {
+        console.warn('Falha ao salvar liveOverlays:', err);
+      }
+    }
+
+    /**
+     * Mescla o snapshot base (ou ação manual) com atualizações ao vivo salvas em cache,
+     * preservando histórico anterior e evitando sobrescrever valores válidos com null.
+     */
+    function mergeStockWithOverlay(baseStock) {
+      const ov = state.liveOverlays[baseStock.ticker];
+      if (!ov) return baseStock;
+
+      const merged = {
+        ...baseStock,
+        ...(ov.quote !== undefined && ov.quote !== null ? { quote: ov.quote } : {}),
+        ...(ov.changePct !== undefined && ov.changePct !== null ? { changePct: ov.changePct } : {}),
+        ...(ov.quoteDate ? { quoteDate: ov.quoteDate } : {}),
+        ...(ov.marketCapB !== undefined && ov.marketCapB !== null ? { marketCapB: ov.marketCapB } : {}),
+        ...(ov.range52w ? { range52w: ov.range52w } : {}),
+        ...(ov.pe !== undefined && ov.pe !== null ? { pe: ov.pe } : {}),
+        ...(ov.pvp !== undefined && ov.pvp !== null ? { pvp: ov.pvp } : {}),
+        ...(ov.roicAdj !== undefined && ov.roicAdj !== null ? { roicAdj: ov.roicAdj } : {}),
+        ...(ov.lastBalance ? { lastBalance: ov.lastBalance } : {}),
+        ...(ov.origin ? { origin: ov.origin } : {}),
+        liveSource: ov.liveSource || null,
+        liveUpdatedAt: ov.liveUpdatedAt || null,
+      };
+
+      // Mescla períodos anuais novos ou atualizados vindos da API / Feed JSON
+      if (ov.data && typeof ov.data === 'object') {
+        const mergedData = { ...(baseStock.data || {}) };
+        Object.entries(ov.data).forEach(([period, row]) => {
+          const prev = mergedData[period] || {};
+          const nextRow = { ...prev };
+          Object.entries(row || {}).forEach(([k, v]) => {
+            if (v !== null && v !== undefined && !Number.isNaN(v)) {
+              nextRow[k] = v;
+            } else if (nextRow[k] === undefined) {
+              nextRow[k] = null;
+            }
+          });
+          mergedData[period] = nextRow;
+        });
+        merged.data = mergedData;
+        merged.annualPeriods = sortPeriodLabels(Array.from(new Set([
+          ...(baseStock.annualPeriods || []),
+          ...Object.keys(mergedData),
+        ])));
+      }
+
+      // Mescla períodos trimestrais novos ou atualizados
+      if (ov.quarterlyData && typeof ov.quarterlyData === 'object') {
+        const mergedQ = { ...(baseStock.quarterlyData || {}) };
+        Object.entries(ov.quarterlyData).forEach(([period, row]) => {
+          const prev = mergedQ[period] || {};
+          const nextRow = { ...prev };
+          Object.entries(row || {}).forEach(([k, v]) => {
+            if (v !== null && v !== undefined && !Number.isNaN(v)) {
+              nextRow[k] = v;
+            } else if (nextRow[k] === undefined) {
+              nextRow[k] = null;
+            }
+          });
+          mergedQ[period] = nextRow;
+        });
+        merged.quarterlyData = mergedQ;
+        merged.quarterlyPeriods = sortPeriodLabels(Array.from(new Set([
+          ...(baseStock.quarterlyPeriods || []),
+          ...Object.keys(mergedQ),
+        ])));
+      }
+
+      return merged;
+    }
+
+    /**
+     * Ordena rótulos de períodos contábeis cronologicamente (ex: 2020, 2025, 1T26, 3T26, 2026).
+     */
+    function sortPeriodLabels(labels) {
+      const rank = (p) => {
+        const s = String(p).trim().toUpperCase();
+        const mYear = s.match(/^(\d{4})$/);
+        if (mYear) return Number(mYear[1]) * 10 + 9;
+        const mQ = s.match(/^([1-4])T(\d{2})$/);
+        if (mQ) return (2000 + Number(mQ[2])) * 10 + Number(mQ[1]);
+        const mQFull = s.match(/^([1-4])T(\d{4})$/);
+        if (mQFull) return Number(mQFull[2]) * 10 + Number(mQFull[1]);
+        return 99999;
+      };
+      return labels.slice().sort((a, b) => rank(a) - rank(b));
+    }
+
+    function getAllStocks() {
+      const raw = { ...VERIFIED_STOCKS, ...state.customStocks };
+      const out = {};
+      Object.keys(raw).forEach(t => {
+        out[t] = mergeStockWithOverlay(raw[t]);
+      });
+      return out;
+    }
+
+    function getStock(ticker) {
+      const all = getAllStocks();
+      return all[(ticker || '').toUpperCase()] || null;
+    }
+
+    /* =========================================================================
+       3. FUNÇÕES UTILITÁRIAS DE CÁLCULO E FORMATAÇÃO (Padrão BR)
+       ========================================================================= */
+    function safeDiv(a, b) {
+      if (a === null || a === undefined || b === null || b === undefined) return null;
+      if (Number.isNaN(a) || Number.isNaN(b) || b === 0) return null;
+      return a / b;
+    }
+
+    function fmtNum(val, dec = 2) {
+      if (val === null || val === undefined || Number.isNaN(val)) return '—';
+      return val.toLocaleString('pt-BR', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+    }
+
+    function fmtPct(val, dec = 2) {
+      if (val === null || val === undefined || Number.isNaN(val)) return '—';
+      return (val * 100).toLocaleString('pt-BR', { minimumFractionDigits: dec, maximumFractionDigits: dec }) + '%';
+    }
+
+    function fmtBRL(val, dec = 2) {
+      if (val === null || val === undefined || Number.isNaN(val)) return '—';
+      return 'R$ ' + val.toLocaleString('pt-BR', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+    }
+
+    function mean(arr) {
+      const clean = arr.filter(v => v !== null && v !== undefined && !Number.isNaN(v));
+      if (!clean.length) return null;
+      return clean.reduce((s, v) => s + v, 0) / clean.length;
+    }
+
+    function median(arr) {
+      const clean = arr.filter(v => v !== null && v !== undefined && !Number.isNaN(v)).sort((a, b) => a - b);
+      if (!clean.length) return null;
+      const mid = Math.floor(clean.length / 2);
+      return clean.length % 2 === 0 ? (clean[mid - 1] + clean[mid]) / 2 : clean[mid];
+    }
+
+    function stdDev(arr) {
+      const clean = arr.filter(v => v !== null && v !== undefined && !Number.isNaN(v));
+      if (clean.length < 2) return null;
+      const m = mean(clean);
+      const variance = clean.reduce((s, v) => s + Math.pow(v - m, 2), 0) / (clean.length - 1);
+      return Math.sqrt(variance);
+    }
+
+    /**
+     * Calcula os 10 indicadores clássicos do Quadro Clínico para um período contábil.
+     */
+    function computeIndicators(row, flowMultiplier = 1) {
+      const pe = (row.pc !== null && row.pnc !== null) ? (row.pc + row.pnc) : null;
+      const rlpVal = (row.rlp !== null && row.rlp !== undefined) ? row.rlp : null;
+      const acPlusRlp = (rlpVal !== null && row.ac !== null) ? (row.ac + rlpVal) : null;
+      const rlFlow = row.rl !== null ? row.rl * flowMultiplier : null;
+      const llFlow = row.ll !== null ? row.ll * flowMultiplier : null;
+
+      // Tratamento honesto para PL negativo (Passivo a Descoberto)
+      let roe = null;
+      if (row.pl !== null && row.pl > 0 && llFlow !== null) {
+        roe = safeDiv(llFlow, row.pl);
+      }
+
+      return {
+        lc: safeDiv(row.ac, row.pc),
+        ls: (row.ac !== null && row.est !== null) ? safeDiv(row.ac - row.est, row.pc) : null,
+        li: safeDiv(row.caixa, row.pc),
+        lg: acPlusRlp !== null ? safeDiv(acPlusRlp, pe) : null,
+        eq: safeDiv(pe, row.at),            // Endividamento Quantidade (PE/AT)
+        equal: safeDiv(row.pc, pe),         // Endividamento Qualidade (PC/PE)
+        roe,                                // ROE / TRPL (LL/PL)
+        roa: safeDiv(llFlow, row.at),       // ROA / TRI (LL/AT)
+        ml: safeDiv(llFlow, rlFlow),        // Margem Líquida (LL/RL)
+        giro: safeDiv(rlFlow, row.at),      // Giro do Ativo (RL/AT)
+        pe,
+        plNegativo: row.pl !== null && row.pl <= 0,
+      };
+    }
+
+    /**
+     * Metadados, definições e regras automáticas de Conceito para os 10 indicadores.
+     */
+    const INDICATOR_DEFS = [
+      {
+        key: 'lc',
+        group: 'Liquidez',
+        label: 'Liquidez Corrente',
+        formula: 'AC / PC',
+        format: 'num',
+        unit: '×',
+        higherIsBetter: true,
+        benchmark: '≥ 1,20× confortável | 1,00–1,19× adequado',
+        desc: 'Mede a capacidade de pagar dívidas de curto prazo usando todos os ativos circulantes (caixa, clientes e estoques).',
+        classify: (v) => {
+          if (v === null) return { text: 'N/D', tone: 'neutral' };
+          if (v >= 1.5) return { text: 'Excelente', tone: 'good' };
+          if (v >= 1.2) return { text: 'Bom', tone: 'good' };
+          if (v >= 1.0) return { text: 'Adequado', tone: 'ok' };
+          if (v >= 0.8) return { text: 'Atenção', tone: 'warn' };
+          return { text: 'Crítico', tone: 'bad' };
+        },
+        score: (v) => v === null ? null : clamp((v / 1.6) * 100, 0, 100),
+      },
+      {
+        key: 'ls',
+        group: 'Liquidez',
+        label: 'Liquidez Seca',
+        formula: '(AC − Est) / PC',
+        format: 'num',
+        unit: '×',
+        higherIsBetter: true,
+        benchmark: '≥ 0,90× saudável | < 0,60× dependente de estoques',
+        desc: 'Liquidez de curto prazo excluindo os estoques — mede a folga mesmo se as vendas desacelerarem subitamente.',
+        classify: (v) => {
+          if (v === null) return { text: 'N/D', tone: 'neutral' };
+          if (v >= 1.1) return { text: 'Excelente', tone: 'good' };
+          if (v >= 0.9) return { text: 'Bom', tone: 'good' };
+          if (v >= 0.7) return { text: 'Moderado', tone: 'ok' };
+          if (v >= 0.5) return { text: 'Baixo', tone: 'warn' };
+          return { text: 'Crítico', tone: 'bad' };
+        },
+        score: (v) => v === null ? null : clamp((v / 1.2) * 100, 0, 100),
+      },
+      {
+        key: 'li',
+        group: 'Liquidez',
+        label: 'Liquidez Imediata',
+        formula: 'Caixa / PC',
+        format: 'num',
+        unit: '×',
+        higherIsBetter: true,
+        benchmark: '≥ 0,30× bom colchão | < 0,15× enxuto',
+        desc: 'Mede quanto das dívidas de curto prazo pode ser quitado instantaneamente apenas com caixa e equivalentes.',
+        classify: (v) => {
+          if (v === null) return { text: 'N/D', tone: 'neutral' };
+          if (v >= 0.45) return { text: 'Forte', tone: 'good' };
+          if (v >= 0.30) return { text: 'Bom', tone: 'good' };
+          if (v >= 0.20) return { text: 'Moderado', tone: 'ok' };
+          if (v >= 0.12) return { text: 'Baixo', tone: 'warn' };
+          return { text: 'Crítico', tone: 'bad' };
+        },
+        score: (v) => v === null ? null : clamp((v / 0.50) * 100, 0, 100),
+      },
+      {
+        key: 'lg',
+        group: 'Liquidez',
+        label: 'Liquidez Geral',
+        formula: '(AC + RLP*) / PE',
+        format: 'num',
+        unit: '×',
+        higherIsBetter: true,
+        benchmark: '≥ 1,00× solvência total | < 0,60× pressionado',
+        desc: 'Capacidade de pagamento de todo o Passivo Exigível (curto + longo prazo) com AC e Realizável a Longo Prazo (*estimado por ANC − [Inv + Imob + Int]).',
+        classify: (v) => {
+          if (v === null) return { text: 'N/D', tone: 'neutral' };
+          if (v >= 1.2) return { text: 'Excelente', tone: 'good' };
+          if (v >= 1.0) return { text: 'Bom', tone: 'good' };
+          if (v >= 0.7) return { text: 'Moderado', tone: 'ok' };
+          if (v >= 0.5) return { text: 'Atenção', tone: 'warn' };
+          return { text: 'Crítico', tone: 'bad' };
+        },
+        score: (v) => v === null ? null : clamp((v / 1.3) * 100, 0, 100),
+      },
+      {
+        key: 'eq',
+        group: 'Estrutura de Capital',
+        label: 'Endividamento — Quantidade',
+        formula: 'PE / AT',
+        format: 'pct',
+        unit: '',
+        higherIsBetter: false,
+        benchmark: '< 50% conservador | > 75% alavancado',
+        desc: 'Participação de capitais de terceiros (fornecedores, dívidas, arrendamentos e provisões) no financiamento dos ativos totais.',
+        classify: (v) => {
+          if (v === null) return { text: 'N/D', tone: 'neutral' };
+          if (v <= 0.45) return { text: 'Baixo', tone: 'good' };
+          if (v <= 0.60) return { text: 'Moderado', tone: 'ok' };
+          if (v <= 0.75) return { text: 'Elevado', tone: 'warn' };
+          return { text: 'Muito Alto', tone: 'bad' };
+        },
+        score: (v) => v === null ? null : clamp(((1.0 - v) / 0.65) * 100, 0, 100),
+      },
+      {
+        key: 'equal',
+        group: 'Estrutura de Capital',
+        label: 'Endividamento — Qualidade',
+        formula: 'PC / PE',
+        format: 'pct',
+        unit: '',
+        higherIsBetter: false,
+        benchmark: '< 45% longo prazo | > 65% perfil curto',
+        desc: 'Percentual do Passivo Exigível que vence em até 12 meses. Valores menores indicam dívida mais alongada (menor pressão imediata), salvo passivos operacionais.',
+        classify: (v) => {
+          if (v === null) return { text: 'N/D', tone: 'neutral' };
+          if (v <= 0.35) return { text: 'Longo Prazo', tone: 'good' };
+          if (v <= 0.50) return { text: 'Equilibrado', tone: 'ok' };
+          if (v <= 0.65) return { text: 'Curto Prazo', tone: 'warn' };
+          return { text: 'Muito Curto', tone: 'bad' };
+        },
+        score: (v) => v === null ? null : clamp(((1.0 - v) / 0.70) * 100, 0, 100),
+      },
+      {
+        key: 'roe',
+        group: 'Rentabilidade',
+        label: 'ROE (TRPL)',
+        formula: 'LL / PL',
+        format: 'pct',
+        unit: '',
+        higherIsBetter: true,
+        benchmark: '≥ 15% excelente | < 5% fraco',
+        desc: 'Retorno sobre o Patrimônio Líquido — mede quanto lucro líquido a empresa gera para cada R$ 100 de capital próprio.',
+        classify: (v, ind) => {
+          if (ind && ind.plNegativo) return { text: 'PL Negativo', tone: 'bad' };
+          if (v === null) return { text: 'N/D', tone: 'neutral' };
+          if (v >= 0.20) return { text: 'Excelente', tone: 'good' };
+          if (v >= 0.14) return { text: 'Bom', tone: 'good' };
+          if (v >= 0.08) return { text: 'Regular', tone: 'ok' };
+          if (v >= 0.0) return { text: 'Baixo', tone: 'warn' };
+          return { text: 'Prejuízo', tone: 'bad' };
+        },
+        score: (v, ind) => {
+          if (ind && ind.plNegativo) return 0;
+          if (v === null) return null;
+          return clamp((v / 0.25) * 100, 0, 100);
+        },
+      },
+      {
+        key: 'roa',
+        group: 'Rentabilidade',
+        label: 'ROA (TRI)',
+        formula: 'LL / AT',
+        format: 'pct',
+        unit: '',
+        higherIsBetter: true,
+        benchmark: '≥ 7% excelente | 3–6,9% adequado',
+        desc: 'Retorno sobre o Ativo Total — mede a eficiência global em transformar todo o capital investido (próprio + terceiros) em lucro líquido.',
+        classify: (v) => {
+          if (v === null) return { text: 'N/D', tone: 'neutral' };
+          if (v >= 0.10) return { text: 'Excelente', tone: 'good' };
+          if (v >= 0.06) return { text: 'Bom', tone: 'good' };
+          if (v >= 0.03) return { text: 'Regular', tone: 'ok' };
+          if (v >= 0.0) return { text: 'Baixo', tone: 'warn' };
+          return { text: 'Prejuízo', tone: 'bad' };
+        },
+        score: (v) => v === null ? null : clamp((v / 0.12) * 100, 0, 100),
+      },
+      {
+        key: 'ml',
+        group: 'Rentabilidade',
+        label: 'Margem Líquida',
+        formula: 'LL / RL',
+        format: 'pct',
+        unit: '',
+        higherIsBetter: true,
+        benchmark: '≥ 10% alta | 3–9% média | < 2% estreita',
+        desc: 'Fatia da receita líquida que sobra como lucro após custos, despesas operacionais, juros e impostos (varia fortemente por setor).',
+        classify: (v) => {
+          if (v === null) return { text: 'N/D', tone: 'neutral' };
+          if (v >= 0.15) return { text: 'Excelente', tone: 'good' };
+          if (v >= 0.08) return { text: 'Bom', tone: 'good' };
+          if (v >= 0.03) return { text: 'Moderado', tone: 'ok' };
+          if (v >= 0.0) return { text: 'Estreita', tone: 'warn' };
+          return { text: 'Negativa', tone: 'bad' };
+        },
+        score: (v) => v === null ? null : clamp((v / 0.18) * 100, 0, 100),
+      },
+      {
+        key: 'giro',
+        group: 'Eficiência',
+        label: 'Giro do Ativo',
+        formula: 'RL / AT',
+        format: 'num',
+        unit: '×',
+        higherIsBetter: true,
+        benchmark: '≥ 1,00× alto (varejo > 1,3× | indústria 0,5–0,9×)',
+        desc: 'Quantas vezes o Ativo Total se transforma em Receita Líquida ao longo de 12 meses.',
+        classify: (v) => {
+          if (v === null) return { text: 'N/D', tone: 'neutral' };
+          if (v >= 1.2) return { text: 'Muito Alto', tone: 'good' };
+          if (v >= 0.8) return { text: 'Bom', tone: 'good' };
+          if (v >= 0.5) return { text: 'Moderado', tone: 'ok' };
+          if (v >= 0.3) return { text: 'Lento', tone: 'warn' };
+          return { text: 'Muito Lento', tone: 'bad' };
+        },
+        score: (v) => v === null ? null : clamp((v / 1.3) * 100, 0, 100),
+      },
+    ];
+
+    function clamp(v, min, max) {
+      return Math.max(min, Math.min(max, v));
+    }
+
+    /**
+     * Determina automaticamente a Tendência ao longo da série histórica.
+     */
+    function computeTrend(values, def) {
+      const clean = values
+        .map((v, i) => ({ v, i }))
+        .filter(item => item.v !== null && item.v !== undefined && !Number.isNaN(item.v));
+      if (clean.length < 2) return { text: 'Base única', arrow: '•', tone: 'neutral' };
+
+      const first = clean[0].v;
+      const last = clean[clean.length - 1].v;
+      const prev = clean[clean.length - 2].v;
+      const diffTotal = last - first;
+      const diffRecent = last - prev;
+      const range = Math.max(...clean.map(c => c.v)) - Math.min(...clean.map(c => c.v));
+      const baseScale = def.format === 'pct' ? 0.015 : 0.05;
+
+      // Verifica se houve queda ou alta muito forte antes de uma reversão recente
+      const directionFactor = def.higherIsBetter ? 1 : -1;
+      const favorableTotal = diffTotal * directionFactor;
+      const favorableRecent = diffRecent * directionFactor;
+
+      if (Math.abs(diffTotal) < baseScale && Math.abs(diffRecent) < baseScale) {
+        return { text: 'Estável', arrow: '→', tone: 'ok' };
+      }
+
+      if (favorableRecent > baseScale * 0.8 && favorableTotal < -baseScale * 0.8) {
+        return { text: 'Recuperação', arrow: '↗', tone: 'good' };
+      }
+      if (favorableRecent < -baseScale * 0.8 && favorableTotal > baseScale * 0.8) {
+        return { text: 'Arrefecendo', arrow: '↘', tone: 'warn' };
+      }
+      if (favorableTotal > baseScale) {
+        return { text: 'Melhora', arrow: '↑', tone: 'good' };
+      }
+      if (favorableTotal < -baseScale) {
+        return { text: 'Piora', arrow: '↓', tone: 'bad' };
+      }
+      if (range > Math.max(Math.abs(mean(clean.map(c => c.v))) * 0.45, baseScale * 2)) {
+        return { text: 'Volátil', arrow: '↕', tone: 'warn' };
+      }
+      return { text: 'Estável', arrow: '→', tone: 'ok' };
+    }
+
+    /**
+     * Calcula o Índice de Saúde Clínica (0–100) e os 4 pilares.
+     */
+    function computeHealthScore(latestInd) {
+      const avg = (arr) => {
+        const clean = arr.filter(v => v !== null && v !== undefined && !Number.isNaN(v));
+        return clean.length ? Math.round(mean(clean)) : null;
+      };
+      const scoreByKey = {};
+      INDICATOR_DEFS.forEach(def => {
+        scoreByKey[def.key] = def.score(latestInd[def.key], latestInd);
+      });
+
+      const liquidez = avg([scoreByKey.lc, scoreByKey.ls, scoreByKey.li, scoreByKey.lg]);
+      const estrutura = avg([scoreByKey.eq, scoreByKey.equal]);
+      const rentabilidade = avg([scoreByKey.roe, scoreByKey.roa, scoreByKey.ml]);
+      const eficiencia = scoreByKey.giro !== null ? Math.round(scoreByKey.giro) : null;
+
+      // Ponderação institucional: Rentabilidade 35%, Liquidez 30%, Estrutura 25%, Eficiência 10%
+      const weighted = [
+        { val: liquidez, w: 0.30 },
+        { val: estrutura, w: 0.25 },
+        { val: rentabilidade, w: 0.35 },
+        { val: eficiencia, w: 0.10 },
+      ].filter(p => p.val !== null);
+
+      const totalWeight = weighted.reduce((s, p) => s + p.w, 0);
+      const total = totalWeight > 0
+        ? Math.round(weighted.reduce((s, p) => s + p.val * p.w, 0) / totalWeight)
+        : 0;
+
+      let label = 'Em Observação';
+      let tone = 'warn';
+      if (total >= 78) { label = 'Saúde Excelente'; tone = 'good'; }
+      else if (total >= 62) { label = 'Saúde Sólida'; tone = 'good'; }
+      else if (total >= 48) { label = 'Atenção Moderada'; tone = 'ok'; }
+      else if (total >= 34) { label = 'Sinais de Alerta'; tone = 'warn'; }
+      else { label = 'Quadro Crítico'; tone = 'bad'; }
+
+      return { total, label, tone, liquidez, estrutura, rentabilidade, eficiencia };
+    }
+
+    /**
+     * Retorna classes Tailwind para badges coloridos de forma consistente.
+     */
+    function toneClasses(tone) {
+      switch (tone) {
+        case 'good':
+          return 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30';
+        case 'ok':
+          return 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-500/30';
+        case 'warn':
+          return 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30';
+        case 'bad':
+          return 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30';
+        default:
+          return 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700';
+      }
+    }
+
+    function scoreStrokeColor(tone) {
+      switch (tone) {
+        case 'good': return '#10b981';
+        case 'ok': return '#3b82f6';
+        case 'warn': return '#f59e0b';
+        case 'bad': return '#f43f5e';
+        default: return '#94a3b8';
+      }
+    }
+
+    /**
+     * Retorna os períodos e dados ativos considerando o modo (Anual vs Intra-2026).
+     */
+    function getActiveSeries(stock) {
+      const useQuarterly = state.periodMode === 'quarterly' && stock.quarterlyPeriods && stock.quarterlyPeriods.length > 0;
+      const periods = useQuarterly ? stock.quarterlyPeriods : stock.annualPeriods;
+      const rawMap = useQuarterly ? stock.quarterlyData : stock.data;
+      const mult = (useQuarterly && state.annualizeQuarterly) ? 4 : 1;
+
+      const indicatorsByPeriod = {};
+      periods.forEach(p => {
+        indicatorsByPeriod[p] = computeIndicators(rawMap[p], mult);
+      });
+
+      return { periods, rawMap, indicatorsByPeriod, useQuarterly, mult };
+    }
+
+    /**
+     * Gera parecer automático para ações criadas manualmente pelo usuário.
+     */
+    function generateAutoCommentary(stock, periods, indicatorsByPeriod) {
+      const lastP = periods[periods.length - 1];
+      const ind = indicatorsByPeriod[lastP];
+      const strengths = [];
+      const risks = [];
+
+      if (ind.lc !== null) {
+        if (ind.lc >= 1.2) strengths.push(`Liquidez Corrente confortável (${fmtNum(ind.lc)}×), cobrindo com folga o curto prazo.`);
+        else if (ind.lc < 1.0) risks.push(`Liquidez Corrente abaixo de 1,00× (${fmtNum(ind.lc)}×), exigindo monitoramento de capital de giro.`);
+      }
+      if (ind.eq !== null) {
+        if (ind.eq <= 0.5) strengths.push(`Endividamento Quantitativo conservador (${fmtPct(ind.eq, 1)} do Ativo Total).`);
+        else if (ind.eq >= 0.72) risks.push(`Alta alavancagem patrimonial (${fmtPct(ind.eq, 1)} dos ativos financiados por terceiros).`);
+      }
+      if (ind.equal !== null) {
+        if (ind.equal <= 0.40) strengths.push(`Passivo Exigível bem alongado (${fmtPct(ind.equal, 1)} no curto prazo).`);
+        else if (ind.equal >= 0.65) risks.push(`Concentração relevante de obrigações no curto prazo (${fmtPct(ind.equal, 1)}).`);
+      }
+      if (ind.plNegativo) {
+        risks.push('Patrimônio Líquido negativo (Passivo a Descoberto) — ROE distorcido e não interpretável.');
+      } else if (ind.roe !== null) {
+        if (ind.roe >= 0.15) strengths.push(`ROE robusto de ${fmtPct(ind.roe, 1)}, indicando boa geração de valor ao acionista.`);
+        else if (ind.roe < 0.05) risks.push(`ROE pressionado (${fmtPct(ind.roe, 1)}), abaixo do custo de oportunidade típico da renda fixa.`);
+      }
+      if (ind.ml !== null) {
+        if (ind.ml >= 0.10) strengths.push(`Margem Líquida saudável (${fmtPct(ind.ml, 1)}).`);
+        else if (ind.ml < 0.02) risks.push(`Margem Líquida estreita ou negativa (${fmtPct(ind.ml, 1)}).`);
+      }
+      if (ind.giro !== null) {
+        if (ind.giro >= 1.0) strengths.push(`Giro do Ativo elevado (${fmtNum(ind.giro)}×).`);
+        else if (ind.giro < 0.4) risks.push(`Giro do Ativo lento (${fmtNum(ind.giro)}×) — comum em setores intensivos em capital.`);
+      }
+
+      if (!strengths.length) strengths.push('Verifique o comparativo com pares do mesmo setor para identificar vantagens competitivas.');
+      if (!risks.length) risks.push('Nenhum alerta severo detectado automaticamente pelas métricas inseridas.');
+
+      const score = computeHealthScore(ind);
+      const verdict = `Diagnóstico automático gerado com base nos dados inseridos (${lastP}). Pontuação clínica global: ${score.total}/100 (${score.label}). Compare sempre os múltiplos com o histórico do próprio setor.`;
+      return { strengths, risks, verdict };
+    }
+
+    /* =========================================================================
+       4. SISTEMA DE TOASTS E CLIPBOARD (Sem alert() / confirm())
+       ========================================================================= */
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const styles = {
+        success: 'bg-emerald-600 text-white border-emerald-500',
+        error: 'bg-rose-600 text-white border-rose-500',
+        warn: 'bg-amber-500 text-slate-950 border-amber-400',
+        info: 'bg-slate-900 text-white border-slate-700 dark:bg-slate-800',
+      };
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg border text-xs sm:text-sm font-medium flex items-center gap-2.5 transition-all duration-300 translate-y-2 opacity-0 ${styles[type] || styles.info}`;
+      el.innerHTML = `<span class="flex-1">${escapeHtml(message)}</span>`;
+      container.appendChild(el);
+      requestAnimationFrame(() => {
+        el.classList.remove('translate-y-2', 'opacity-0');
+      });
+      setTimeout(() => {
+        el.classList.add('translate-y-2', 'opacity-0');
+        setTimeout(() => el.remove(), 300);
+      }, 3400);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    /**
+     * Cópia compatível com iFrames usando document.execCommand('copy').
+     */
+    function copyTextFallback(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      ta.style.top = '-9999px';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      let ok = false;
+      try {
+        ok = document.execCommand('copy');
+      } catch (err) {
+        ok = false;
+      }
+      document.body.removeChild(ta);
+      return ok;
+    }
+
+    /* =========================================================================
+       5. RENDERIZAÇÃO: HEADER DE BUSCA, CHIPS E AUTOCOMPLETE
+       ========================================================= */
+    function renderQuickChips() {
+      const container = document.getElementById('quick-chips');
+      const all = getAllStocks();
+      const keys = Object.keys(all);
+      container.innerHTML = keys.map(t => {
+        const s = all[t];
+        const active = t === state.activeTicker;
+        const isCustom = !!state.customStocks[t];
+        return `
+          <button
+            type="button"
+            onclick="selectTicker('${t}')"
+            class="px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-all flex items-center gap-1.5 ${
+              active
+                ? 'bg-slate-900 text-white border-slate-900 dark:bg-blue-600 dark:border-blue-600 shadow-xs'
+                : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-slate-700'
+            }"
+          >
+            <span>${escapeHtml(t)}</span>
+            <span class="text-[10px] font-medium ${active ? 'text-slate-300 dark:text-blue-100' : 'text-slate-400'}">${escapeHtml(s.name.split(' ')[0])}</span>
+            ${isCustom ? '<span class="w-1.5 h-1.5 rounded-full bg-amber-400" title="Salva manualmente"></span>' : ''}
+          </button>
+        `;
+      }).join('');
+    }
+
+    function updateAutocomplete(query) {
+      const dropdown = document.getElementById('autocomplete-dropdown');
+      const clearBtn = document.getElementById('clear-search-btn');
+      const clean = (query || '').trim().toUpperCase();
+      clearBtn.classList.toggle('hidden', !clean);
+
+      if (!clean) {
+        dropdown.classList.add('hidden');
+        return;
+      }
+
+      const all = getAllStocks();
+      const matches = Object.values(all).filter(s =>
+        s.ticker.includes(clean) ||
+        s.name.toUpperCase().includes(clean) ||
+        s.sector.toUpperCase().includes(clean)
+      );
+
+      let html = matches.map(s => {
+        const isCustom = !!state.customStocks[s.ticker];
+        return `
+          <button
+            type="button"
+            onclick="selectTicker('${s.ticker}')"
+            class="w-full px-4 py-2.5 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800 border-b border-slate-100 dark:border-slate-800/70 last:border-b-0 text-left transition-colors"
+          >
+            <div>
+              <div class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                ${escapeHtml(s.ticker)}
+                <span class="text-xs font-medium text-slate-500 dark:text-slate-400">${escapeHtml(s.name)}</span>
+              </div>
+              <div class="text-[11px] text-slate-400">${escapeHtml(s.sector)} · ${escapeHtml(s.subsector)}</div>
+            </div>
+            <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full border ${isCustom ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30' : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30'}">
+              ${isCustom ? 'Manual' : 'Verificada 3T26'}
+            </span>
+          </button>
+        `;
+      }).join('');
+
+      if (!all[clean] && /^[A-Z0-9]{4,7}$/.test(clean)) {
+        html += `
+          <button
+            type="button"
+            onclick="handleUnknownTicker('${clean}')"
+            class="w-full px-4 py-3 flex items-center justify-between bg-blue-50/70 hover:bg-blue-50 dark:bg-blue-500/10 dark:hover:bg-blue-500/20 text-left transition-colors"
+          >
+            <div>
+              <div class="text-xs sm:text-sm font-bold text-blue-700 dark:text-blue-300">
+                Calcular Quadro Clínico de ${escapeHtml(clean)}
+              </div>
+              <div class="text-[11px] text-blue-600/80 dark:text-blue-300/70">Não está na base verificada · Abrir calculadora manual + links oficiais</div>
+            </div>
+            <span class="text-xs font-bold text-blue-600 dark:text-blue-300">→</span>
+          </button>
+        `;
+      }
+
+      if (!html) {
+        dropdown.classList.add('hidden');
+        return;
+      }
+
+      dropdown.innerHTML = html;
+      dropdown.classList.remove('hidden');
+    }
+
+    function clearSearchInput() {
+      const inp = document.getElementById('ticker-input');
+      inp.value = '';
+      updateAutocomplete('');
+      inp.focus();
+    }
+
+    function selectTicker(ticker) {
+      const code = (ticker || '').trim().toUpperCase();
+      document.getElementById('autocomplete-dropdown').classList.add('hidden');
+      const stock = getStock(code);
+      if (!stock) {
+        handleUnknownTicker(code);
+        return;
+      }
+      state.activeTicker = code;
+      if (state.periodMode === 'quarterly' && (!stock.quarterlyPeriods || !stock.quarterlyPeriods.length)) {
+        state.periodMode = 'annual';
+      }
+      document.getElementById('ticker-input').value = code;
+      document.getElementById('clear-search-btn').classList.remove('hidden');
+      hideContextualAlert();
+      if (state.activeTab === 'calculadora') {
+        state.activeTab = 'quadro';
+      }
+      renderAll();
+      showToast(`Quadro Clínico de ${code} (${stock.name}) carregado.`, 'success');
+
+      // Dispara atualização silenciosa caso o auto-sync esteja ligado e o cache esteja vencido
+      if (state.syncConfig.autoUpdateOnLoad && isTickerCacheStale(code) && canAutoSyncTicker(code)) {
+        syncTickerLive(code, { silent: true });
+      }
+    }
+
+    /* =========================================================================
+       6. ALERTAS CONTEXTUAIS, TEMA AUXILIAR E TOOLTIP D3
+       ========================================================================= */
+    let deleteCustomArmedTicker = null;
+
+    function handleUnknownTicker(ticker) {
+      const code = (ticker || '').trim().toUpperCase();
+      document.getElementById('autocomplete-dropdown').classList.add('hidden');
+      const box = document.getElementById('contextual-alert');
+      if (!box) return;
+      const isFin = KNOWN_FINANCIAL_TICKERS.has(code);
+
+      box.className = 'rounded-2xl border p-4 sm:p-5 shadow-sm ' + (
+        isFin
+          ? 'bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/30 text-amber-900 dark:text-amber-100'
+          : 'bg-blue-50 dark:bg-blue-500/10 border-blue-200 dark:border-blue-500/30 text-blue-900 dark:text-blue-100'
+      );
+
+      box.innerHTML = `
+        <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+          <div class="space-y-1.5">
+            <div class="text-sm font-extrabold flex items-center gap-2">
+              <span>${isFin ? 'Instituição Financeira / Seguradora detectada' : `Ativo ${escapeHtml(code)} não está na Base Verificada`}</span>
+            </div>
+            <p class="text-xs leading-relaxed opacity-90">
+              ${isFin
+                ? `Bancos e seguradoras (como ${escapeHtml(code)}) possuem balanço patrimonial específico — indicadores clássicos de Liquidez Corrente, Seca e Giro do Ativo não se aplicam diretamente. Prefira analisar Índice de Basileia, P/VP, ROE e Inadimplência.`
+                : `O ticker <strong>${escapeHtml(code)}</strong> ainda não possui snapshot salvo neste navegador. Você pode inseri-lo manualmente na calculadora (os dados ficam salvos localmente) ou consultar as demonstrações oficiais nos links abaixo.`}
+            </p>
+            <div class="flex flex-wrap items-center gap-3 pt-1 text-xs font-semibold">
+              <a href="https://www.dadosdemercado.com.br/acoes/${encodeURIComponent(code)}" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80">Dados de Mercado ↗</a>
+              <a href="https://statusinvest.com.br/acoes/${encodeURIComponent(code.toLowerCase())}" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80">Status Invest ↗</a>
+              <a href="https://dados.cvm.gov.br/" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80">CVM ↗</a>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button type="button" onclick="startManualForTicker('${escapeHtml(code)}')" class="px-3.5 py-2 rounded-xl bg-slate-900 dark:bg-blue-600 text-white text-xs font-bold hover:opacity-90 transition-opacity">
+              Cadastrar ${escapeHtml(code)}
+            </button>
+            <button type="button" onclick="hideContextualAlert()" class="px-2.5 py-2 rounded-xl border border-current/20 text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/10">
+              Fechar
+            </button>
+          </div>
+        </div>
+      `;
+      box.classList.remove('hidden');
+      showToast(`${code} não está na base local. Opções de cadastro exibidas.`, 'info');
+    }
+
+    function hideContextualAlert() {
+      const box = document.getElementById('contextual-alert');
+      if (box) box.classList.add('hidden');
+    }
+
+    function isDarkMode() {
+      return document.documentElement.classList.contains('dark');
+    }
+
+    function showTooltip(ev, html) {
+      const tip = document.getElementById('d3-tooltip');
+      if (!tip || !ev) return;
+      tip.innerHTML = html;
+      tip.style.opacity = '1';
+      const pad = 14;
+      const clientX = ev.clientX ?? ev.pageX ?? 0;
+      const clientY = ev.clientY ?? ev.pageY ?? 0;
+      const tipW = tip.offsetWidth || 190;
+      const tipH = tip.offsetHeight || 64;
+      const left = (clientX + pad + tipW > window.innerWidth) ? (clientX - tipW - pad) : (clientX + pad);
+      const top = (clientY + pad + tipH > window.innerHeight) ? (clientY - tipH - pad) : (clientY + pad);
+      tip.style.left = `${Math.max(8, left)}px`;
+      tip.style.top = `${Math.max(8, top)}px`;
+    }
+
+    function hideTooltip() {
+      const tip = document.getElementById('d3-tooltip');
+      if (tip) tip.style.opacity = '0';
+    }
+
+    function setPeriodMode(mode) {
+      state.periodMode = mode === 'quarterly' ? 'quarterly' : 'annual';
+      if (state.activeTab === 'quadro') renderQuadroTab();
+      if (state.activeTab === 'graficos') renderChartsTab();
+      if (state.activeTab === 'balanco') renderBalancoTab();
+      renderHero();
+    }
+
+    function toggleAnnualize() {
+      state.annualizeQuarterly = !state.annualizeQuarterly;
+      if (state.activeTab === 'quadro') renderQuadroTab();
+      if (state.activeTab === 'graficos') renderChartsTab();
+      renderHero();
+    }
+
+    function toggleStats() {
+      state.showStats = !state.showStats;
+      renderQuadroTab();
+    }
+
+    function handleDeleteCustomClick(ticker) {
+      if (deleteCustomArmedTicker !== ticker) {
+        deleteCustomArmedTicker = ticker;
+        renderHero();
+        showToast(`Clique novamente em "Confirmar Exclusão" para remover ${ticker}.`, 'warn');
+        return;
+      }
+      deleteCustomArmedTicker = null;
+      deleteCustomStock(ticker);
+    }
+
+    /* =========================================================================
+       7. CABEÇALHO EXECUTIVO DA AÇÃO (HERO)
+       ========================================================================= */
+    function renderHero() {
+      const el = document.getElementById('stock-hero');
+      const stock = getStock(state.activeTicker);
+      if (!el || !stock) return;
+
+      const { periods, indicatorsByPeriod } = getActiveSeries(stock);
+      const lastP = periods[periods.length - 1];
+      const latestInd = indicatorsByPeriod[lastP] || {};
+      const health = computeHealthScore(latestInd);
+      const changePos = (stock.changePct ?? 0) >= 0;
+      const isCustom = !!state.customStocks[stock.ticker];
+
+      const hasRange = Array.isArray(stock.range52w) && stock.range52w.length === 2 && stock.range52w[1] > stock.range52w[0] && stock.quote !== null;
+      const rangePos = hasRange ? clamp(((stock.quote - stock.range52w[0]) / (stock.range52w[1] - stock.range52w[0])) * 100, 0, 100) : 0;
+
+      const r = 26;
+      const circ = 2 * Math.PI * r;
+      const dashOffset = circ * (1 - clamp(health.total, 0, 100) / 100);
+      const strokeColor = scoreStrokeColor(health.tone);
+
+      el.innerHTML = `
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          <div class="flex-1 min-w-0 space-y-3">
+            <div class="flex flex-wrap items-center gap-2.5">
+              <span class="px-2.5 py-1 rounded-lg bg-slate-900 dark:bg-blue-600 text-white text-sm font-extrabold tracking-wide">${escapeHtml(stock.ticker)}</span>
+              <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">${escapeHtml(stock.name)}</h1>
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${isCustom ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30' : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30'}">
+                ${escapeHtml(stock.origin || (isCustom ? 'Manual' : 'Base Verificada'))}
+              </span>
+              ${isCustom ? `
+                <button type="button" onclick="handleDeleteCustomClick('${escapeHtml(stock.ticker)}')" class="no-print px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors ${deleteCustomArmedTicker === stock.ticker ? 'bg-rose-600 text-white' : 'text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30'}">
+                  ${deleteCustomArmedTicker === stock.ticker ? 'Confirmar Exclusão' : 'Remover Manual'}
+                </button>
+              ` : ''}
+            </div>
+
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+              <span><strong class="text-slate-700 dark:text-slate-300">${escapeHtml(stock.legalName || stock.name)}</strong></span>
+              ${stock.cnpj ? `<span>CNPJ ${escapeHtml(stock.cnpj)}</span>` : ''}
+              <span>${escapeHtml(stock.sector)} · ${escapeHtml(stock.subsector)}</span>
+              <span>Último balanço: <strong class="text-slate-700 dark:text-slate-300">${escapeHtml(stock.lastBalance)}</strong></span>
+              ${stock.liveUpdatedAt ? `
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30 font-semibold text-[10px]">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                  Atualizado: ${escapeHtml(formatRelativeOrClock(stock.liveUpdatedAt))}
+                </span>
+              ` : ''}
+              ${stock.riUrl ? `<a href="${escapeHtml(stock.riUrl)}" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 hover:underline font-medium no-print">Site de RI ↗</a>` : ''}
+            </div>
+
+            <!-- Grid de Cotação + Múltiplos Rápidos -->
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 pt-1">
+              <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-100 dark:border-slate-800 col-span-2 sm:col-span-1">
+                <div class="flex items-center justify-between gap-1">
+                  <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Cotação</div>
+                  <button type="button" onclick="syncTickerLive('${escapeHtml(stock.ticker)}', { manual: true })" title="Atualizar cotação agora" class="no-print text-[10px] font-bold text-blue-600 dark:text-blue-400 hover:underline">↻</button>
+                </div>
+                <div class="mt-0.5 flex items-baseline gap-2 flex-wrap">
+                  <span class="text-lg font-extrabold tabular-nums text-slate-900 dark:text-white">${stock.quote !== null ? fmtBRL(stock.quote) : '—'}</span>
+                  ${stock.changePct !== null && stock.changePct !== undefined ? `
+                    <span class="text-[11px] font-bold tabular-nums ${changePos ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">
+                      ${changePos ? '+' : ''}${fmtNum(stock.changePct)}%
+                    </span>
+                  ` : ''}
+                </div>
+                <div class="text-[10px] text-slate-400 mt-0.5">${escapeHtml(stock.quoteDate || 'Manual')}</div>
+              </div>
+
+              <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-100 dark:border-slate-800">
+                <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Valor de Mercado</div>
+                <div class="mt-1 text-base font-extrabold tabular-nums text-slate-900 dark:text-white">${stock.marketCapB !== null && stock.marketCapB !== undefined ? `R$ ${fmtNum(stock.marketCapB)} B` : '—'}</div>
+                <div class="text-[10px] text-slate-400 mt-0.5">Market Cap</div>
+              </div>
+
+              <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-100 dark:border-slate-800">
+                <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Faixa 52 Sem.</div>
+                ${hasRange ? `
+                  <div class="mt-1.5 flex items-center justify-between text-[10px] font-semibold tabular-nums text-slate-600 dark:text-slate-300">
+                    <span>${fmtNum(stock.range52w[0])}</span>
+                    <span>${fmtNum(stock.range52w[1])}</span>
+                  </div>
+                  <div class="relative h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 mt-1">
+                    <div class="h-full rounded-full bg-blue-500" style="width:${rangePos.toFixed(1)}%"></div>
+                  </div>
+                ` : '<div class="mt-1 text-base font-extrabold text-slate-400">—</div>'}
+              </div>
+
+              <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-100 dark:border-slate-800">
+                <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">P / L</div>
+                <div class="mt-1 text-base font-extrabold tabular-nums text-slate-900 dark:text-white">${stock.pe !== null && stock.pe !== undefined ? `${fmtNum(stock.pe)}×` : '—'}</div>
+                <div class="text-[10px] text-slate-400 mt-0.5">Preço / Lucro</div>
+              </div>
+
+              <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-100 dark:border-slate-800">
+                <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">P / VP</div>
+                <div class="mt-1 text-base font-extrabold tabular-nums text-slate-900 dark:text-white">${stock.pvp !== null && stock.pvp !== undefined ? `${fmtNum(stock.pvp)}×` : '—'}</div>
+                <div class="text-[10px] text-slate-400 mt-0.5">Preço / Valor Patr.</div>
+              </div>
+
+              <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-100 dark:border-slate-800">
+                <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">ROIC Ajust.</div>
+                <div class="mt-1 text-base font-extrabold tabular-nums text-slate-900 dark:text-white">${stock.roicAdj !== null && stock.roicAdj !== undefined ? `${fmtNum(stock.roicAdj)}%` : '—'}</div>
+                <div class="text-[10px] text-slate-400 mt-0.5">Base: ${escapeHtml(lastP)}</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Medidor Circular de Saúde Clínica -->
+          <div class="flex items-center gap-4 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/70 shrink-0 lg:min-w-[210px]">
+            <div class="relative w-16 h-16 shrink-0">
+              <svg class="w-16 h-16 -rotate-90" viewBox="0 0 64 64">
+                <circle cx="32" cy="32" r="${r}" fill="none" stroke="currentColor" stroke-width="6" class="text-slate-200 dark:text-slate-700"></circle>
+                <circle cx="32" cy="32" r="${r}" fill="none" stroke="${strokeColor}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${circ.toFixed(2)}" stroke-dashoffset="${dashOffset.toFixed(2)}"></circle>
+              </svg>
+              <div class="absolute inset-0 flex items-center justify-center text-lg font-extrabold tabular-nums text-slate-900 dark:text-white">${health.total}</div>
+            </div>
+            <div class="space-y-1">
+              <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Score Clínico</div>
+              <div class="text-sm font-extrabold text-slate-900 dark:text-white leading-tight">${escapeHtml(health.label)}</div>
+              <div class="text-[11px] text-slate-500 dark:text-slate-400">Período: <strong>${escapeHtml(lastP)}</strong></div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    /* =========================================================================
+       8. ABA 1: QUADRO CLÍNICO COMPLETO + PARECER ANALÍTICO
+       ========================================================================= */
+    function renderQuadroTab() {
+      const container = document.getElementById('tab-quadro');
+      const stock = getStock(state.activeTicker);
+      if (!container || !stock) return;
+
+      const { periods, indicatorsByPeriod, useQuarterly } = getActiveSeries(stock);
+      const lastP = periods[periods.length - 1];
+      const latestInd = indicatorsByPeriod[lastP];
+      const health = computeHealthScore(latestInd);
+      const hasQuarterly = !!(stock.quarterlyPeriods && stock.quarterlyPeriods.length > 0);
+      const commentary = stock.commentary || generateAutoCommentary(stock, periods, indicatorsByPeriod);
+
+      const pillars = [
+        { label: 'Liquidez', weight: '30%', val: health.liquidez, color: 'bg-blue-500' },
+        { label: 'Estrutura de Capital', weight: '25%', val: health.estrutura, color: 'bg-indigo-500' },
+        { label: 'Rentabilidade', weight: '35%', val: health.rentabilidade, color: 'bg-emerald-500' },
+        { label: 'Eficiência (Giro)', weight: '10%', val: health.eficiencia, color: 'bg-amber-500' },
+      ];
+
+      let prevGroup = '';
+      const tableRowsHtml = INDICATOR_DEFS.map(def => {
+        const vals = periods.map(p => indicatorsByPeriod[p][def.key]);
+        const fmt = def.format === 'pct' ? (v) => fmtPct(v, 1) : (v) => fmtNum(v, 2) + (def.unit || '');
+        const lastVal = indicatorsByPeriod[lastP][def.key];
+        const conceito = def.classify(lastVal, latestInd);
+        const trend = computeTrend(vals, def);
+        const avg = mean(vals);
+        const med = median(vals);
+        const sd = stdDev(vals);
+
+        const groupHeader = (def.group !== prevGroup)
+          ? `<tr class="bg-slate-100/80 dark:bg-slate-800/90"><td colspan="${periods.length + (state.showStats ? 6 : 3)}" class="px-4 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">${escapeHtml(def.group)}</td></tr>`
+          : '';
+        prevGroup = def.group;
+
+        return `
+          ${groupHeader}
+          <tr onclick="openIndicatorModal('${def.key}')" class="border-b border-slate-100 dark:border-slate-800/70 hover:bg-blue-50/50 dark:hover:bg-blue-500/10 cursor-pointer transition-colors">
+            <td class="sticky left-0 z-10 bg-white dark:bg-slate-900 px-4 py-2.5 border-r border-slate-100 dark:border-slate-800 min-w-[200px]">
+              <div class="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">${escapeHtml(def.label)}</div>
+              <div class="text-[10px] font-medium text-slate-400">${escapeHtml(def.formula)}</div>
+            </td>
+            ${periods.map((p, i) => {
+              const v = indicatorsByPeriod[p][def.key];
+              const isLast = i === periods.length - 1;
+              return `
+                <td class="px-3 py-2.5 text-right tabular-nums text-xs sm:text-sm whitespace-nowrap ${isLast ? 'bg-slate-50 dark:bg-slate-800/50 font-extrabold text-slate-900 dark:text-white' : 'text-slate-700 dark:text-slate-300'}">
+                  ${fmt(v)}
+                </td>
+              `;
+            }).join('')}
+            ${state.showStats ? `
+              <td class="px-3 py-2.5 text-right tabular-nums text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">${fmt(avg)}</td>
+              <td class="px-3 py-2.5 text-right tabular-nums text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">${fmt(med)}</td>
+              <td class="px-3 py-2.5 text-right tabular-nums text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">${sd !== null ? (def.format === 'pct' ? fmtPct(sd, 1) : fmtNum(sd, 2)) : '—'}</td>
+            ` : ''}
+            <td class="px-3 py-2.5 text-center whitespace-nowrap">
+              <span class="inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${toneClasses(conceito.tone)}">${escapeHtml(conceito.text)}</span>
+            </td>
+            <td class="px-3 py-2.5 text-center whitespace-nowrap">
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${toneClasses(trend.tone)}">
+                <span>${trend.arrow}</span>
+                <span>${escapeHtml(trend.text)}</span>
+              </span>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      container.innerHTML = `
+        <!-- Pilares de Saúde Clínica -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 print-card">
+          ${pillars.map(p => `
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold text-slate-700 dark:text-slate-200">${p.label}</span>
+                <span class="text-[10px] font-semibold text-slate-400">Peso ${p.weight}</span>
+              </div>
+              <div class="text-2xl font-extrabold tabular-nums text-slate-900 dark:text-white">${p.val !== null ? p.val : '—'}<span class="text-xs font-medium text-slate-400"> /100</span></div>
+              <div class="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                <div class="h-full rounded-full ${p.color}" style="width:${p.val !== null ? clamp(p.val, 0, 100) : 0}%"></div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+
+        <!-- Tabela Principal do Quadro Clínico -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden print-card">
+          <div class="px-4 sm:px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">Quadro Clínico — ${escapeHtml(stock.ticker)} (${escapeHtml(stock.name)})</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Clique em qualquer indicador para ver fórmula, benchmark e histórico detalhado.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 no-print">
+              ${hasQuarterly ? `
+                <div class="inline-flex p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold">
+                  <button type="button" onclick="setPeriodMode('annual')" class="px-2.5 py-1 rounded-md transition-colors ${!useQuarterly ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs' : 'text-slate-500 dark:text-slate-400'}">Anual</button>
+                  <button type="button" onclick="setPeriodMode('quarterly')" class="px-2.5 py-1 rounded-md transition-colors ${useQuarterly ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs' : 'text-slate-500 dark:text-slate-400'}">Trimestral</button>
+                </div>
+                ${useQuarterly ? `
+                  <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-600 dark:text-slate-300 cursor-pointer">
+                    <input type="checkbox" ${state.annualizeQuarterly ? 'checked' : ''} onchange="toggleAnnualize()" class="rounded border-slate-300 text-blue-600" />
+                    Anualizar ×4
+                  </label>
+                ` : ''}
+              ` : ''}
+              <button type="button" onclick="toggleStats()" class="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 transition-colors">
+                ${state.showStats ? 'Ocultar' : 'Mostrar'} Estatísticas
+              </button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto thin-scroll">
+            <table class="w-full border-collapse text-left">
+              <thead>
+                <tr class="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-700 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  <th class="sticky left-0 z-10 bg-slate-50 dark:bg-slate-800 px-4 py-3 border-r border-slate-200 dark:border-slate-700">Indicador</th>
+                  ${periods.map((p, i) => `
+                    <th class="px-3 py-3 text-right whitespace-nowrap ${i === periods.length - 1 ? 'text-slate-900 dark:text-white bg-slate-100/80 dark:bg-slate-700/60' : ''}">${escapeHtml(p)}</th>
+                  `).join('')}
+                  ${state.showStats ? `
+                    <th class="px-3 py-3 text-right whitespace-nowrap">Média</th>
+                    <th class="px-3 py-3 text-right whitespace-nowrap">Mediana</th>
+                    <th class="px-3 py-3 text-right whitespace-nowrap">Desvio</th>
+                  ` : ''}
+                  <th class="px-3 py-3 text-center whitespace-nowrap">Conceito</th>
+                  <th class="px-3 py-3 text-center whitespace-nowrap">Tendência</th>
+                </tr>
+              </thead>
+              <tbody>${tableRowsHtml}</tbody>
+            </table>
+          </div>
+          ${stock.ifrs16Note ? `
+            <div class="px-4 sm:px-6 py-2.5 bg-amber-50/70 dark:bg-amber-500/10 border-t border-amber-200/70 dark:border-amber-500/20 text-[11px] text-amber-800 dark:text-amber-200">
+              <strong>Nota contábil IFRS 16:</strong> os passivos de arrendamento de lojas/plataformas impactam o Passivo Exigível e elevam o Endividamento Quantitativo (PE/AT) frente a empresas pré-2019.
+            </div>
+          ` : ''}
+        </div>
+
+        <!-- Parecer Clínico -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 print-card">
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-emerald-200/80 dark:border-emerald-500/30 p-5 shadow-sm space-y-3">
+            <h3 class="text-sm font-extrabold text-emerald-700 dark:text-emerald-400 flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+              Pontos Fortes
+            </h3>
+            <ul class="space-y-2 text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed list-disc pl-4">
+              ${commentary.strengths.map(item => `<li>${escapeHtml(item)}</li>`).join('')}
+            </ul>
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-rose-200/80 dark:border-rose-500/30 p-5 shadow-sm space-y-3">
+            <h3 class="text-sm font-extrabold text-rose-700 dark:text-rose-400 flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+              Pontos de Atenção &amp; Riscos
+            </h3>
+            <ul class="space-y-2 text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed list-disc pl-4">
+              ${commentary.risks.map(item => `<li>${escapeHtml(item)}</li>`).join('')}
+            </ul>
+          </div>
+        </div>
+
+        <div class="bg-slate-900 dark:bg-slate-800/90 text-white rounded-2xl p-5 sm:p-6 shadow-sm space-y-2 print-card">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-400">Veredito Clínico</div>
+          <p class="text-xs sm:text-sm text-slate-100 leading-relaxed">${escapeHtml(commentary.verdict)}</p>
+        </div>
+      `;
+    }
+
+    function openIndicatorModal(key) {
+      const def = INDICATOR_DEFS.find(d => d.key === key);
+      const stock = getStock(state.activeTicker);
+      if (!def || !stock) return;
+      const { periods, indicatorsByPeriod } = getActiveSeries(stock);
+      const lastP = periods[periods.length - 1];
+      const vals = periods.map(p => indicatorsByPeriod[p][def.key]);
+      const fmt = def.format === 'pct' ? (v) => fmtPct(v, 2) : (v) => fmtNum(v, 2) + (def.unit || '');
+      const conceito = def.classify(indicatorsByPeriod[lastP][def.key], indicatorsByPeriod[lastP]);
+      const trend = computeTrend(vals, def);
+
+      document.getElementById('indicator-modal-body').innerHTML = `
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <div class="text-[10px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">${escapeHtml(def.group)} · ${escapeHtml(stock.ticker)}</div>
+            <h3 class="text-lg font-extrabold text-slate-900 dark:text-white mt-0.5">${escapeHtml(def.label)}</h3>
+          </div>
+          <button type="button" onclick="closeIndicatorModal()" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">✕</button>
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-100 dark:border-slate-700 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="text-[10px] font-bold uppercase text-slate-400">Valor em ${escapeHtml(lastP)}</div>
+            <div class="text-2xl font-extrabold tabular-nums text-slate-900 dark:text-white">${fmt(indicatorsByPeriod[lastP][def.key])}</div>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="px-2.5 py-1 rounded-full text-xs font-bold border ${toneClasses(conceito.tone)}">${escapeHtml(conceito.text)}</span>
+            <span class="px-2.5 py-1 rounded-full text-xs font-semibold border ${toneClasses(trend.tone)}">${trend.arrow} ${escapeHtml(trend.text)}</span>
+          </div>
+        </div>
+
+        <div class="space-y-2 text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+          <p>${escapeHtml(def.desc)}</p>
+          <p><strong class="text-slate-800 dark:text-slate-100">Fórmula:</strong> <code class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-xs">${escapeHtml(def.formula)}</code></p>
+          <p><strong class="text-slate-800 dark:text-slate-100">Referência:</strong> ${escapeHtml(def.benchmark)}</p>
+        </div>
+
+        <div class="border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden">
+          <div class="px-3 py-2 bg-slate-50 dark:bg-slate-800 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Série Histórica</div>
+          <div class="divide-y divide-slate-100 dark:divide-slate-800 max-h-48 overflow-y-auto thin-scroll">
+            ${periods.map(p => `
+              <div class="px-3 py-2 flex items-center justify-between text-xs">
+                <span class="font-semibold text-slate-600 dark:text-slate-300">${escapeHtml(p)}</span>
+                <span class="font-bold tabular-nums text-slate-900 dark:text-white">${fmt(indicatorsByPeriod[p][def.key])}</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+      document.getElementById('indicator-modal').classList.remove('hidden');
+    }
+
+    function closeIndicatorModal() {
+      const modal = document.getElementById('indicator-modal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    /* =========================================================================
+       9. ABA 2: GRÁFICOS INTERATIVOS (D3.js)
+       ========================================================================= */
+    function renderChartsTab() {
+      const stock = getStock(state.activeTicker);
+      const container = document.getElementById('tab-graficos');
+      if (!stock || !container) return;
+      const hasQuarterly = !!(stock.quarterlyPeriods && stock.quarterlyPeriods.length > 0);
+      const { useQuarterly } = getActiveSeries(stock);
+
+      container.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">Evolução Gráfica — ${escapeHtml(stock.ticker)}</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Passe o mouse ou toque nos pontos para inspecionar os valores de cada período.</p>
+          </div>
+          ${hasQuarterly ? `
+            <div class="inline-flex p-0.5 rounded-lg bg-slate-200/70 dark:bg-slate-800 text-xs font-semibold no-print">
+              <button type="button" onclick="setPeriodMode('annual')" class="px-3 py-1.5 rounded-md transition-colors ${!useQuarterly ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs' : 'text-slate-500 dark:text-slate-400'}">Anual</button>
+              <button type="button" onclick="setPeriodMode('quarterly')" class="px-3 py-1.5 rounded-md transition-colors ${useQuarterly ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs' : 'text-slate-500 dark:text-slate-400'}">Trimestral</button>
+            </div>
+          ` : ''}
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-3 print-card">
+            <h3 class="text-sm font-extrabold text-slate-900 dark:text-white">Indicadores de Liquidez (×)</h3>
+            <div id="chart-liquidity" class="w-full h-[270px]"></div>
+            <div id="legend-liquidity" class="flex flex-wrap gap-3 text-[11px]"></div>
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-3 print-card">
+            <h3 class="text-sm font-extrabold text-slate-900 dark:text-white">Rentabilidade (%)</h3>
+            <div id="chart-profitability" class="w-full h-[270px]"></div>
+            <div id="legend-profitability" class="flex flex-wrap gap-3 text-[11px]"></div>
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-3 print-card">
+            <h3 class="text-sm font-extrabold text-slate-900 dark:text-white">Endividamento: Quantidade vs Qualidade (%)</h3>
+            <div id="chart-debt" class="w-full h-[270px]"></div>
+            <div id="legend-debt" class="flex flex-wrap gap-3 text-[11px]"></div>
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-3 print-card">
+            <h3 class="text-sm font-extrabold text-slate-900 dark:text-white">Estrutura Patrimonial (R$ Bi)</h3>
+            <div id="chart-balance" class="w-full h-[270px]"></div>
+            <div id="legend-balance" class="flex flex-wrap gap-3 text-[11px]"></div>
+          </div>
+        </div>
+      `;
+
+      requestAnimationFrame(() => drawAllCharts());
+    }
+
+    function drawMultiLineChart(containerId, legendId, periods, series, opts = {}) {
+      const el = document.getElementById(containerId);
+      const legendEl = document.getElementById(legendId);
+      if (!el || !window.d3) return;
+      el.innerHTML = '';
+
+      const allVals = [];
+      series.forEach(s => s.values.forEach(v => {
+        if (v !== null && v !== undefined && !Number.isNaN(v)) allVals.push(v);
+      }));
+      if (opts.refLine !== undefined && opts.refLine !== null) allVals.push(opts.refLine);
+
+      if (!allVals.length) {
+        el.innerHTML = '<div class="h-full flex items-center justify-center text-xs text-slate-400">Sem dados suficientes para exibir o gráfico.</div>';
+        if (legendEl) legendEl.innerHTML = '';
+        return;
+      }
+
+      const width = el.clientWidth || 400;
+      const height = el.clientHeight || 270;
+      const margin = { top: 18, right: 18, bottom: 32, left: 52 };
+      const iw = Math.max(width - margin.left - margin.right, 60);
+      const ih = Math.max(height - margin.top - margin.bottom, 60);
+      const dark = isDarkMode();
+      const axisColor = dark ? '#64748b' : '#94a3b8';
+      const gridColor = dark ? '#1e293b' : '#e2e8f0';
+
+      let yMin = Math.min(...allVals);
+      let yMax = Math.max(...allVals);
+      if (yMin === yMax) {
+        const delta = Math.max(Math.abs(yMin) * 0.2, opts.isPct ? 0.05 : 0.2);
+        yMin -= delta;
+        yMax += delta;
+      } else {
+        const pad = (yMax - yMin) * 0.12;
+        yMin -= pad;
+        yMax += pad;
+      }
+
+      const x = d3.scalePoint().domain(periods).range([0, iw]).padding(0.25);
+      const y = d3.scaleLinear().domain([yMin, yMax]).nice().range([ih, 0]);
+
+      const svg = d3.select(el).append('svg').attr('width', width).attr('height', height);
+      const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
+
+      g.append('g')
+        .call(d3.axisLeft(y).ticks(5).tickSize(-iw).tickFormat(''))
+        .selectAll('line')
+        .attr('stroke', gridColor)
+        .attr('stroke-dasharray', '3,3');
+      g.selectAll('.domain').remove();
+
+      if (opts.refLine !== undefined && opts.refLine !== null) {
+        g.append('line')
+          .attr('x1', 0)
+          .attr('x2', iw)
+          .attr('y1', y(opts.refLine))
+          .attr('y2', y(opts.refLine))
+          .attr('stroke', dark ? '#475569' : '#94a3b8')
+          .attr('stroke-width', 1.2)
+          .attr('stroke-dasharray', '5,4');
+      }
+
+      g.append('g')
+        .attr('transform', `translate(0,${ih})`)
+        .call(d3.axisBottom(x).tickSizeOuter(0))
+        .selectAll('text')
+        .attr('fill', axisColor)
+        .attr('font-size', 11)
+        .attr('font-weight', 600);
+
+      g.append('g')
+        .call(d3.axisLeft(y).ticks(5).tickFormat(d => opts.isPct ? `${(d * 100).toFixed(0)}%` : d.toFixed(2)))
+        .selectAll('text')
+        .attr('fill', axisColor)
+        .attr('font-size', 11);
+
+      g.selectAll('.domain, .tick line').attr('stroke', gridColor);
+
+      const lineGen = d3.line()
+        .defined(d => d.v !== null && d.v !== undefined && !Number.isNaN(d.v))
+        .x(d => x(d.p))
+        .y(d => y(d.v))
+        .curve(d3.curveMonotoneX);
+
+      series.forEach(s => {
+        const pts = periods.map((p, i) => ({ p, v: s.values[i], name: s.name, color: s.color }));
+        g.append('path')
+          .datum(pts)
+          .attr('fill', 'none')
+          .attr('stroke', s.color)
+          .attr('stroke-width', 2.4)
+          .attr('d', lineGen);
+
+        g.selectAll(`circle.pt-${s.id}`)
+          .data(pts.filter(d => d.v !== null && d.v !== undefined && !Number.isNaN(d.v)))
+          .enter()
+          .append('circle')
+          .attr('cx', d => x(d.p))
+          .attr('cy', d => y(d.v))
+          .attr('r', 4)
+          .attr('fill', s.color)
+          .attr('stroke', dark ? '#0f172a' : '#ffffff')
+          .attr('stroke-width', 1.8)
+          .style('cursor', 'pointer')
+          .on('mouseenter touchstart', (ev, d) => {
+            const valText = opts.isPct ? fmtPct(d.v, 2) : `${fmtNum(d.v, 2)}×`;
+            showTooltip(ev.touches ? ev.touches[0] : ev, `<div class="font-bold text-slate-300 mb-0.5">${escapeHtml(d.p)}</div><div><span style="color:${d.color}">●</span> ${escapeHtml(d.name)}: <strong class="tabular-nums">${valText}</strong></div>`);
+          })
+          .on('mousemove', (ev, d) => {
+            const valText = opts.isPct ? fmtPct(d.v, 2) : `${fmtNum(d.v, 2)}×`;
+            showTooltip(ev, `<div class="font-bold text-slate-300 mb-0.5">${escapeHtml(d.p)}</div><div><span style="color:${d.color}">●</span> ${escapeHtml(d.name)}: <strong class="tabular-nums">${valText}</strong></div>`);
+          })
+          .on('mouseleave touchend', hideTooltip);
+      });
+
+      if (legendEl) {
+        legendEl.innerHTML = series.map(s => `
+          <span class="inline-flex items-center gap-1.5 font-medium text-slate-600 dark:text-slate-300">
+            <span class="w-2.5 h-2.5 rounded-full" style="background:${s.color}"></span>
+            ${escapeHtml(s.name)}
+          </span>
+        `).join('');
+      }
+    }
+
+    /**
+     * Desenha gráfico de barras empilhadas da estrutura patrimonial (PC + PNC + PL).
+     */
+    function drawStackedBalanceChart(containerId, legendId, periods, rawMap) {
+      const el = document.getElementById(containerId);
+      const legendEl = document.getElementById(legendId);
+      if (!el || !window.d3) return;
+      el.innerHTML = '';
+
+      const width = el.clientWidth || 400;
+      const height = el.clientHeight || 270;
+      const margin = { top: 18, right: 16, bottom: 32, left: 52 };
+      const iw = Math.max(width - margin.left - margin.right, 60);
+      const ih = Math.max(height - margin.top - margin.bottom, 60);
+      const dark = isDarkMode();
+      const axisColor = dark ? '#64748b' : '#94a3b8';
+      const gridColor = dark ? '#1e293b' : '#e2e8f0';
+
+      const keys = ['pc', 'pnc', 'pl'];
+      const labels = { pc: 'Passivo Circ.', pnc: 'Passivo Não Circ.', pl: 'Patrimônio Líq.' };
+      const colors = { pc: '#f59e0b', pnc: '#6366f1', pl: '#10b981' };
+
+      const rows = periods.map(p => ({
+        period: p,
+        pc: Math.max(rawMap[p].pc || 0, 0),
+        pnc: Math.max(rawMap[p].pnc || 0, 0),
+        pl: Math.max(rawMap[p].pl || 0, 0),
+        plRaw: rawMap[p].pl || 0,
+      }));
+
+      const stack = d3.stack().keys(keys)(rows);
+      const maxVal = d3.max(rows, d => d.pc + d.pnc + d.pl) || 1;
+
+      const x = d3.scaleBand().domain(periods).range([0, iw]).padding(0.28);
+      const y = d3.scaleLinear().domain([0, maxVal * 1.1]).nice().range([ih, 0]);
+
+      const svg = d3.select(el).append('svg').attr('width', width).attr('height', height);
+      const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
+
+      g.append('g')
+        .call(d3.axisLeft(y).ticks(5).tickSize(-iw).tickFormat(''))
+        .selectAll('line')
+        .attr('stroke', gridColor)
+        .attr('stroke-dasharray', '3,3');
+      g.selectAll('.domain').remove();
+
+      g.append('g')
+        .attr('transform', `translate(0,${ih})`)
+        .call(d3.axisBottom(x).tickSizeOuter(0))
+        .selectAll('text')
+        .attr('fill', axisColor)
+        .attr('font-size', 11)
+        .attr('font-weight', 600);
+
+      g.append('g')
+        .call(d3.axisLeft(y).ticks(5).tickFormat(d => `${d >= 1000 ? (d / 1000).toFixed(1) + 'T' : d.toFixed(0) + 'B'}`))
+        .selectAll('text')
+        .attr('fill', axisColor)
+        .attr('font-size', 11);
+
+      g.selectAll('.domain, .tick line').attr('stroke', gridColor);
+
+      g.selectAll('g.layer')
+        .data(stack)
+        .enter()
+        .append('g')
+        .attr('fill', d => colors[d.key])
+        .selectAll('rect')
+        .data(d => d.map(item => ({ ...item, key: d.key })))
+        .enter()
+        .append('rect')
+        .attr('x', d => x(d.data.period))
+        .attr('y', d => y(d[1]))
+        .attr('height', d => Math.max(0, y(d[0]) - y(d[1])))
+        .attr('width', x.bandwidth())
+        .attr('rx', 3)
+        .style('cursor', 'pointer')
+        .on('mouseenter touchstart', (ev, d) => {
+          const val = d.key === 'pl' ? d.data.plRaw : d.data[d.key];
+          showTooltip(ev.touches ? ev.touches[0] : ev, `<div class="font-bold text-slate-300 mb-0.5">${escapeHtml(d.data.period)}</div><div>${labels[d.key]}: <strong class="tabular-nums">R$ ${fmtNum(val)} B</strong></div>`);
+        })
+        .on('mousemove', (ev, d) => {
+          const val = d.key === 'pl' ? d.data.plRaw : d.data[d.key];
+          showTooltip(ev, `<div class="font-bold text-slate-300 mb-0.5">${escapeHtml(d.data.period)}</div><div>${labels[d.key]}: <strong class="tabular-nums">R$ ${fmtNum(val)} B</strong></div>`);
+        })
+        .on('mouseleave touchend', hideTooltip);
+
+      if (legendEl) {
+        legendEl.innerHTML = keys.map(k => `
+          <span class="inline-flex items-center gap-1.5 font-medium text-slate-600 dark:text-slate-300">
+            <span class="w-2.5 h-2.5 rounded-sm" style="background:${colors[k]}"></span>
+            ${labels[k]}
+          </span>
+        `).join('');
+      }
+    }
+
+    function drawAllCharts() {
+      if (state.activeTab !== 'graficos') return;
+      const stock = getStock(state.activeTicker);
+      if (!stock) return;
+      const { periods, rawMap, indicatorsByPeriod } = getActiveSeries(stock);
+
+      drawMultiLineChart('chart-liquidity', 'legend-liquidity', periods, [
+        { id: 'lc', name: 'Liquidez Corrente', color: '#2563eb', values: periods.map(p => indicatorsByPeriod[p].lc) },
+        { id: 'ls', name: 'Liquidez Seca', color: '#10b981', values: periods.map(p => indicatorsByPeriod[p].ls) },
+        { id: 'li', name: 'Liquidez Imediata', color: '#f59e0b', values: periods.map(p => indicatorsByPeriod[p].li) },
+        { id: 'lg', name: 'Liquidez Geral', color: '#8b5cf6', values: periods.map(p => indicatorsByPeriod[p].lg) },
+      ], { isPct: false, refLine: 1.0 });
+
+      drawMultiLineChart('chart-profitability', 'legend-profitability', periods, [
+        { id: 'roe', name: 'ROE (TRPL)', color: '#10b981', values: periods.map(p => indicatorsByPeriod[p].roe) },
+        { id: 'roa', name: 'ROA (TRI)', color: '#2563eb', values: periods.map(p => indicatorsByPeriod[p].roa) },
+        { id: 'ml', name: 'Margem Líquida', color: '#ec4899', values: periods.map(p => indicatorsByPeriod[p].ml) },
+      ], { isPct: true, refLine: 0 });
+
+      drawMultiLineChart('chart-debt', 'legend-debt', periods, [
+        { id: 'eq', name: 'Quantidade (PE/AT)', color: '#f43f5e', values: periods.map(p => indicatorsByPeriod[p].eq) },
+        { id: 'equal', name: 'Qualidade (PC/PE)', color: '#f59e0b', values: periods.map(p => indicatorsByPeriod[p].equal) },
+      ], { isPct: true, refLine: 0.5 });
+
+      drawStackedBalanceChart('chart-balance', 'legend-balance', periods, rawMap);
+    }
+
+    /* =========================================================================
+       10. ABA 3: BALANÇO PATRIMONIAL & DRE (R$ BILHÕES)
+       ========================================================================= */
+    function renderBalancoTab() {
+      const stock = getStock(state.activeTicker);
+      if (!stock) return;
+      const { periods, rawMap } = getActiveSeries(stock);
+
+      const lines = [
+        { key: 'at', label: 'Ativo Total (AT)', bold: true },
+        { key: 'ac', label: 'Ativo Circulante (AC)' },
+        { key: 'caixa', label: 'Caixa e Equivalentes de Caixa', indent: true },
+        { key: 'aplic', label: 'Aplicações Financeiras (CP)', indent: true },
+        { key: 'est', label: 'Estoques', indent: true },
+        { key: 'anc', label: 'Ativo Não Circulante (ANC)' },
+        { key: 'rlp', label: 'RLP Estimado (ANC − Inv − Imob − Int)', indent: true },
+        { key: 'pc', label: 'Passivo Circulante (PC)' },
+        { key: 'pnc', label: 'Passivo Não Circulante (PNC)' },
+        { key: 'pl', label: 'Patrimônio Líquido (PL)', bold: true },
+        { key: 'db', label: 'Dívida Bruta (empréstimos + arrend.)' },
+        { key: 'dl', label: 'Dívida Líquida (− = caixa líquido)' },
+        { key: 'rl', label: 'Receita Líquida (RL)', bold: true, section: 'DRE' },
+        { key: 'resFin', label: 'Resultado Financeiro' },
+        { key: 'll', label: 'Lucro Líquido (LL)', bold: true },
+      ];
+
+      document.getElementById('tab-balanco').innerHTML = `
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden print-card">
+          <div class="px-4 sm:px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">Base Contábil — Balanço &amp; DRE (R$ Bilhões)</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Valores consolidados utilizados no cálculo automático do Quadro Clínico de ${escapeHtml(stock.ticker)}.</p>
+            </div>
+            <button type="button" onclick="cloneCurrentToEditor()" class="no-print px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors">
+              Clonar p/ Simulador &amp; Editar
+            </button>
+          </div>
+          <div class="overflow-x-auto thin-scroll">
+            <table class="w-full border-collapse text-left">
+              <thead>
+                <tr class="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-700 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  <th class="sticky left-0 z-10 bg-slate-50 dark:bg-slate-800 px-4 py-3 border-r border-slate-200 dark:border-slate-700 min-w-[230px]">Conta (R$ Bi)</th>
+                  ${periods.map((p, i) => `
+                    <th class="px-3 py-3 text-right whitespace-nowrap ${i === periods.length - 1 ? 'text-slate-900 dark:text-white bg-slate-100/80 dark:bg-slate-700/60' : ''}">${escapeHtml(p)}</th>
+                  `).join('')}
+                </tr>
+              </thead>
+              <tbody>
+                ${lines.map(line => `
+                  ${line.section ? `<tr class="bg-slate-100/70 dark:bg-slate-800/90"><td colspan="${periods.length + 1}" class="px-4 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">${line.section}</td></tr>` : ''}
+                  <tr class="border-b border-slate-100 dark:border-slate-800/70 hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                    <td class="sticky left-0 z-10 bg-white dark:bg-slate-900 px-4 py-2.5 text-xs sm:text-sm border-r border-slate-100 dark:border-slate-800 ${line.bold ? 'font-bold text-slate-900 dark:text-white' : 'text-slate-600 dark:text-slate-300'} ${line.indent ? 'pl-7 text-xs' : ''}">
+                      ${escapeHtml(line.label)}
+                    </td>
+                    ${periods.map((p, i) => {
+                      const val = rawMap[p][line.key];
+                      const isNeg = val !== null && val !== undefined && val < 0;
+                      const isLast = i === periods.length - 1;
+                      return `
+                        <td class="px-3 py-2.5 text-right tabular-nums text-xs sm:text-sm whitespace-nowrap ${isLast ? 'bg-slate-50/90 dark:bg-slate-800/50 font-bold' : ''} ${line.bold ? 'font-bold' : ''} ${isNeg ? 'text-rose-600 dark:text-rose-400' : 'text-slate-700 dark:text-slate-300'}">
+                          ${val !== null && val !== undefined ? fmtNum(val, 2) : '—'}
+                        </td>
+                      `;
+                    }).join('')}
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    /* =========================================================================
+       11. ABA 4: COMPARADOR LADO A LADO (COM GRÁFICO D3)
+       ========================================================================= */
+    function renderComparatorTab() {
+      const all = getAllStocks();
+      const tickers = Object.keys(all);
+      if (!all[state.compareA]) state.compareA = tickers[0];
+      if (!all[state.compareB]) state.compareB = tickers[1] || tickers[0];
+
+      const stockA = all[state.compareA];
+      const stockB = all[state.compareB];
+
+      const pA = stockA.annualPeriods[stockA.annualPeriods.length - 1];
+      const pB = stockB.annualPeriods[stockB.annualPeriods.length - 1];
+      const indA = computeIndicators(stockA.data[pA]);
+      const indB = computeIndicators(stockB.data[pB]);
+      const hA = computeHealthScore(indA);
+      const hB = computeHealthScore(indB);
+
+      document.getElementById('tab-comparador').innerHTML = `
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-6 shadow-sm space-y-5 print-card">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">Comparador Lado a Lado</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Compare pontuação clínica e todos os 10 indicadores entre duas ações da base.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 no-print">
+              <select aria-label="Selecionar Ação A" onchange="state.compareA=this.value;renderComparatorTab()" class="px-3 py-2 rounded-xl bg-blue-50 dark:bg-blue-500/15 border border-blue-200 dark:border-blue-500/30 text-xs font-bold text-blue-700 dark:text-blue-300">
+                ${tickers.map(t => `<option value="${escapeHtml(t)}" ${t === state.compareA ? 'selected' : ''}>${escapeHtml(t)} · ${escapeHtml(all[t].name)}</option>`).join('')}
+              </select>
+              <span class="text-xs font-bold text-slate-400">vs</span>
+              <select aria-label="Selecionar Ação B" onchange="state.compareB=this.value;renderComparatorTab()" class="px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                ${tickers.map(t => `<option value="${escapeHtml(t)}" ${t === state.compareB ? 'selected' : ''}>${escapeHtml(t)} · ${escapeHtml(all[t].name)}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div class="p-4 rounded-2xl bg-blue-50/60 dark:bg-blue-500/10 border border-blue-200/70 dark:border-blue-500/20 flex items-center justify-between">
+              <div>
+                <div class="text-xs font-bold text-blue-700 dark:text-blue-300">${escapeHtml(stockA.ticker)} · ${escapeHtml(pA)}</div>
+                <div class="text-sm font-bold text-slate-900 dark:text-white">${escapeHtml(stockA.name)}</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400">${escapeHtml(stockA.subsector)}</div>
+              </div>
+              <div class="text-right">
+                <div class="text-3xl font-extrabold tabular-nums text-blue-700 dark:text-blue-300">${hA.total}</div>
+                <div class="text-[10px] font-bold uppercase text-blue-600/80">${escapeHtml(hA.label)}</div>
+              </div>
+            </div>
+            <div class="p-4 rounded-2xl bg-emerald-50/60 dark:bg-emerald-500/10 border border-emerald-200/70 dark:border-emerald-500/20 flex items-center justify-between">
+              <div>
+                <div class="text-xs font-bold text-emerald-700 dark:text-emerald-300">${escapeHtml(stockB.ticker)} · ${escapeHtml(pB)}</div>
+                <div class="text-sm font-bold text-slate-900 dark:text-white">${escapeHtml(stockB.name)}</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400">${escapeHtml(stockB.subsector)}</div>
+              </div>
+              <div class="text-right">
+                <div class="text-3xl font-extrabold tabular-nums text-emerald-700 dark:text-emerald-300">${hB.total}</div>
+                <div class="text-[10px] font-bold uppercase text-emerald-600/80">${escapeHtml(hB.label)}</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Gráfico D3 de Barras Agrupadas por Pilar -->
+          <div>
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Pontuação por Pilar (0–100)</h3>
+            <div id="chart-compare-pillars" class="w-full h-[240px]"></div>
+          </div>
+
+          <!-- Tabela comparativa -->
+          <div class="overflow-x-auto thin-scroll border border-slate-100 dark:border-slate-800 rounded-xl">
+            <table class="w-full border-collapse text-left">
+              <thead>
+                <tr class="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-700 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  <th class="px-4 py-3">Indicador</th>
+                  <th class="px-4 py-3 text-right text-blue-600 dark:text-blue-400">${escapeHtml(stockA.ticker)} (${escapeHtml(pA)})</th>
+                  <th class="px-4 py-3 text-right text-emerald-600 dark:text-emerald-400">${escapeHtml(stockB.ticker)} (${escapeHtml(pB)})</th>
+                  <th class="px-4 py-3 text-center">Vantagem</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${INDICATOR_DEFS.map(def => {
+                  const vA = indA[def.key];
+                  const vB = indB[def.key];
+                  const fmt = def.format === 'pct' ? (v) => fmtPct(v, 1) : (v) => fmtNum(v, 2) + '×';
+                  let win = 'Empate';
+                  let winCls = 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700';
+                  if (vA !== null && vB !== null && Math.abs(vA - vB) > 0.0005) {
+                    const aWins = def.higherIsBetter ? (vA > vB) : (vA < vB);
+                    win = aWins ? stockA.ticker : stockB.ticker;
+                    winCls = aWins
+                      ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-500/30'
+                      : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30';
+                  }
+                  return `
+                    <tr class="border-b border-slate-100 dark:border-slate-800/70">
+                      <td class="px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100">${escapeHtml(def.label)}</td>
+                      <td class="px-4 py-2.5 text-right tabular-nums text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100">${fmt(vA)}</td>
+                      <td class="px-4 py-2.5 text-right tabular-nums text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100">${fmt(vB)}</td>
+                      <td class="px-4 py-2.5 text-center"><span class="inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${winCls}">${escapeHtml(win)}</span></td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+          <p class="text-[11px] text-slate-400">
+            Dica: comparar empresas de setores diferentes (ex.: Varejo vs Mineração) exige atenção às diferenças estruturais de Giro do Ativo, Margem Líquida e IFRS 16.
+          </p>
+        </div>
+      `;
+
+      requestAnimationFrame(() => drawCompareChart(stockA.ticker, stockB.ticker, hA, hB));
+    }
+
+    function drawCompareChart(tA, tB, hA, hB) {
+      const el = document.getElementById('chart-compare-pillars');
+      if (!el || !window.d3) return;
+      el.innerHTML = '';
+
+      const width = el.clientWidth || 500;
+      const height = el.clientHeight || 240;
+      const margin = { top: 16, right: 16, bottom: 32, left: 40 };
+      const iw = Math.max(width - margin.left - margin.right, 60);
+      const ih = Math.max(height - margin.top - margin.bottom, 60);
+      const dark = isDarkMode();
+      const gridColor = dark ? '#1e293b' : '#e2e8f0';
+      const axisColor = dark ? '#64748b' : '#94a3b8';
+
+      const pillars = [
+        { name: 'Liquidez', a: hA.liquidez || 0, b: hB.liquidez || 0 },
+        { name: 'Estrutura', a: hA.estrutura || 0, b: hB.estrutura || 0 },
+        { name: 'Rentabilidade', a: hA.rentabilidade || 0, b: hB.rentabilidade || 0 },
+        { name: 'Eficiência', a: hA.eficiencia || 0, b: hB.eficiencia || 0 },
+      ];
+
+      const x0 = d3.scaleBand().domain(pillars.map(p => p.name)).range([0, iw]).padding(0.28);
+      const x1 = d3.scaleBand().domain(['a', 'b']).range([0, x0.bandwidth()]).padding(0.12);
+      const y = d3.scaleLinear().domain([0, 100]).range([ih, 0]);
+
+      const svg = d3.select(el).append('svg').attr('width', width).attr('height', height);
+      const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
+
+      g.append('g').call(d3.axisLeft(y).ticks(5).tickSize(-iw).tickFormat(''))
+        .selectAll('line').attr('stroke', gridColor).attr('stroke-dasharray', '3,3');
+      g.selectAll('.domain').remove();
+
+      g.append('g').attr('transform', `translate(0,${ih})`).call(d3.axisBottom(x0).tickSizeOuter(0))
+        .selectAll('text').attr('fill', axisColor).attr('font-size', 11).attr('font-weight', 600);
+      g.append('g').call(d3.axisLeft(y).ticks(5))
+        .selectAll('text').attr('fill', axisColor).attr('font-size', 11);
+      g.selectAll('.domain, .tick line').attr('stroke', gridColor);
+
+      const groups = g.selectAll('g.pillar').data(pillars).enter().append('g')
+        .attr('transform', d => `translate(${x0(d.name)},0)`);
+
+      groups.selectAll('rect')
+        .data(d => [{ k: 'a', v: d.a, t: tA, p: d.name }, { k: 'b', v: d.b, t: tB, p: d.name }])
+        .enter()
+        .append('rect')
+        .attr('x', d => x1(d.k))
+        .attr('y', d => y(d.v))
+        .attr('width', x1.bandwidth())
+        .attr('height', d => ih - y(d.v))
+        .attr('rx', 5)
+        .attr('fill', d => d.k === 'a' ? '#2563eb' : '#10b981')
+        .style('cursor', 'pointer')
+        .on('mouseenter touchstart', (ev, d) => {
+          showTooltip(ev.touches ? ev.touches[0] : ev, `<div class="font-bold text-slate-300">${escapeHtml(d.p)}</div><div>${escapeHtml(d.t)}: <strong>${d.v} pts</strong></div>`);
+        })
+        .on('mouseleave touchend', hideTooltip);
+    }
+
+    /* =========================================================================
+       12. ABA 5: CALCULADORA MANUAL / SIMULADOR (QUALQUER AÇÃO B3)
+       ========================================================================= */
+    function startManualForTicker(ticker) {
+      state.manualDraftTicker = ticker.toUpperCase();
+      state.manualPeriodRows = [
+        { label: '2024', at: '', ac: '', caixa: '', est: '', rlp: '', pc: '', pnc: '', pl: '', rl: '', ll: '' },
+        { label: '2025', at: '', ac: '', caixa: '', est: '', rlp: '', pc: '', pnc: '', pl: '', rl: '', ll: '' },
+        { label: '3T26', at: '', ac: '', caixa: '', est: '', rlp: '', pc: '', pnc: '', pl: '', rl: '', ll: '' },
+      ];
+      switchTab('calculadora');
+      hideContextualAlert();
+    }
+
+    function openCalculatorModal() {
+      if (!state.manualPeriodRows) {
+        state.manualPeriodRows = [
+          { label: '2023', at: '', ac: '', caixa: '', est: '', rlp: '', pc: '', pnc: '', pl: '', rl: '', ll: '' },
+          { label: '2024', at: '', ac: '', caixa: '', est: '', rlp: '', pc: '', pnc: '', pl: '', rl: '', ll: '' },
+          { label: '2025', at: '', ac: '', caixa: '', est: '', rlp: '', pc: '', pnc: '', pl: '', rl: '', ll: '' },
+          { label: '3T26', at: '', ac: '', caixa: '', est: '', rlp: '', pc: '', pnc: '', pl: '', rl: '', ll: '' },
+        ];
+      }
+      switchTab('calculadora');
+    }
+
+    function cloneCurrentToEditor() {
+      const stock = getStock(state.activeTicker);
+      if (!stock) return;
+      state.manualDraftTicker = VERIFIED_STOCKS[stock.ticker] ? `${stock.ticker}_SIM` : stock.ticker;
+      state.manualPeriodRows = stock.annualPeriods.map(p => {
+        const r = stock.data[p];
+        return {
+          label: p,
+          at: r.at ?? '', ac: r.ac ?? '', caixa: r.caixa ?? '', est: r.est ?? '',
+          rlp: r.rlp ?? '', pc: r.pc ?? '', pnc: r.pnc ?? '', pl: r.pl ?? '',
+          rl: r.rl ?? '', ll: r.ll ?? '',
+        };
+      });
+      switchTab('calculadora');
+      setTimeout(() => {
+        const nameEl = document.getElementById('m-name');
+        const secEl = document.getElementById('m-sector');
+        const qEl = document.getElementById('m-quote');
+        if (nameEl) nameEl.value = VERIFIED_STOCKS[stock.ticker] ? `${stock.name} (Simulação)` : stock.name;
+        if (secEl) secEl.value = stock.sector || '';
+        if (qEl) qEl.value = stock.quote ?? '';
+      }, 0);
+      showToast(`Dados de ${stock.ticker} clonados para simulação! Altere qualquer valor e gere o novo diagnóstico.`, 'info');
+    }
+
+    function renderCalculatorTab() {
+      if (!state.manualPeriodRows || !state.manualPeriodRows.length) {
+        state.manualPeriodRows = [
+          { label: '2024', at: '', ac: '', caixa: '', est: '', rlp: '', pc: '', pnc: '', pl: '', rl: '', ll: '' },
+          { label: '2025', at: '', ac: '', caixa: '', est: '', rlp: '', pc: '', pnc: '', pl: '', rl: '', ll: '' },
+          { label: '3T26', at: '', ac: '', caixa: '', est: '', rlp: '', pc: '', pnc: '', pl: '', rl: '', ll: '' },
+        ];
+      }
+
+      const fields = [
+        { k: 'label', title: 'Período', ph: '2025', type: 'text', w: 'min-w-[78px]' },
+        { k: 'at', title: 'Ativo Total', ph: 'Bi' },
+        { k: 'ac', title: 'Ativo Circ.', ph: 'Bi' },
+        { k: 'caixa', title: 'Caixa e eq.', ph: 'Bi' },
+        { k: 'est', title: 'Estoques', ph: 'Bi' },
+        { k: 'rlp', title: 'RLP (opc.)', ph: 'Bi' },
+        { k: 'pc', title: 'Passivo Circ.', ph: 'Bi' },
+        { k: 'pnc', title: 'Passivo Ñ Circ.', ph: 'Bi' },
+        { k: 'pl', title: 'Patr. Líq.', ph: 'Bi' },
+        { k: 'rl', title: 'Receita Líq.', ph: 'Bi' },
+        { k: 'll', title: 'Lucro Líq.', ph: 'Bi' },
+      ];
+
+      document.getElementById('tab-calculadora').innerHTML = `
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-6 shadow-sm space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">Entrada Manual &amp; Simulador (Qualquer Ação da B3)</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Insira os valores em <strong>R$ bilhões</strong> (ou todos em R$ milhões, mantendo a mesma unidade). Ao salvar, a ação fica disponível na busca principal deste navegador.
+              </p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" onclick="tryFetchLiveQuote()" class="px-3 py-2 rounded-xl border border-blue-200 dark:border-blue-500/30 bg-blue-50 hover:bg-blue-100 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 text-xs font-semibold transition-colors">
+                Buscar cotação ao vivo (brapi)
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div>
+              <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Ticker *</label>
+              <input id="m-ticker" type="text" value="${escapeHtml(state.manualDraftTicker)}" placeholder="Ex: RENT3" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold uppercase text-slate-900 dark:text-white" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Nome da Empresa *</label>
+              <input id="m-name" type="text" placeholder="Ex: Localiza" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Setor</label>
+              <input id="m-sector" type="text" placeholder="Ex: Consumo / Serviços" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Cotação Atual (R$, opc.)</label>
+              <input id="m-quote" type="number" step="0.01" placeholder="Ex: 42.50" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm tabular-nums text-slate-900 dark:text-white" />
+            </div>
+          </div>
+
+          <!-- Tabela editável de períodos -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Demonstrações por Período (use ponto ou vírgula)</span>
+              <button type="button" onclick="addManualPeriodRow()" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200">+ Período</button>
+            </div>
+            <div class="overflow-x-auto thin-scroll border border-slate-200 dark:border-slate-700 rounded-xl">
+              <table class="w-full border-collapse text-left">
+                <thead>
+                  <tr class="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700 text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">
+                    ${fields.map(f => `<th class="px-2 py-2.5 whitespace-nowrap ${f.w || 'min-w-[92px]'}">${f.title}</th>`).join('')}
+                    <th class="px-2 py-2.5 text-center">✕</th>
+                  </tr>
+                </thead>
+                <tbody id="manual-rows-body">
+                  ${state.manualPeriodRows.map((row, idx) => `
+                    <tr class="border-b border-slate-100 dark:border-slate-800 last:border-b-0">
+                      ${fields.map(f => `
+                        <td class="p-1.5">
+                          <input
+                            type="text"
+                            value="${escapeHtml(row[f.k])}"
+                            placeholder="${f.ph}"
+                            oninput="state.manualPeriodRows[${idx}]['${f.k}']=this.value"
+                            class="w-full px-2 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs tabular-nums focus:outline-none focus:ring-2 focus:ring-blue-500/40"
+                          />
+                        </td>
+                      `).join('')}
+                      <td class="p-1.5 text-center">
+                        <button type="button" onclick="removeManualPeriodRow(${idx})" class="text-slate-400 hover:text-rose-500 p-1 text-xs" title="Remover linha">✕</button>
+                      </td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
+            <p class="text-[11px] text-slate-400">
+              Preencha ao menos <strong>1 período</strong> com Ativo Total, Passivo Circulante, Passivo Não Circulante, PL, Receita e Lucro. Os campos de Liquidez usam AC, Caixa, Estoques e RLP.
+            </p>
+            <button type="button" onclick="saveManualStock()" class="px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white text-sm font-bold shadow-sm shadow-emerald-600/20 transition-all">
+              Salvar &amp; Gerar Quadro Clínico
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    /* =========================================================================
+       13. EXPORTAÇÃO: CSV (Excel BR) E CÓPIA PARA CLIPBOARD
+       ========================================================================= */
+    function exportClinicalCSV() {
+      const stock = getStock(state.activeTicker);
+      if (!stock) return;
+      const { periods, indicatorsByPeriod } = getActiveSeries(stock);
+      const lastP = periods[periods.length - 1];
+
+      const header = ['Grupo', 'Indicador', 'Formula', ...periods, 'Media', 'Conceito', 'Tendencia'];
+      const rows = INDICATOR_DEFS.map(def => {
+        const vals = periods.map(p => indicatorsByPeriod[p][def.key]);
+        const fmt = def.format === 'pct'
+          ? (v) => v !== null ? (v * 100).toFixed(2).replace('.', ',') + '%' : ''
+          : (v) => v !== null ? v.toFixed(2).replace('.', ',') : '';
+        const avg = mean(vals);
+        const conceito = def.classify(indicatorsByPeriod[lastP][def.key], indicatorsByPeriod[lastP]).text;
+        const trend = computeTrend(vals, def).text;
+        return [def.group, def.label, def.formula, ...vals.map(fmt), fmt(avg), conceito, trend];
+      });
+
+      const csv = '\uFEFF' + [header, ...rows].map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `quadro_clinico_${stock.ticker}_${lastP}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`Arquivo CSV de ${stock.ticker} baixado (compatível com Excel PT-BR).`, 'success');
+    }
+
+    function copyClinicalTable() {
+      const stock = getStock(state.activeTicker);
+      if (!stock) return;
+      const { periods, indicatorsByPeriod } = getActiveSeries(stock);
+      const lastP = periods[periods.length - 1];
+      const header = ['Indicador', ...periods, 'Conceito', 'Tendência'].join('\t');
+      const lines = INDICATOR_DEFS.map(def => {
+        const vals = periods.map(p => indicatorsByPeriod[p][def.key]);
+        const fmt = def.format === 'pct' ? (v) => fmtPct(v, 1) : (v) => fmtNum(v, 2);
+        const conceito = def.classify(indicatorsByPeriod[lastP][def.key], indicatorsByPeriod[lastP]).text;
+        const trend = computeTrend(vals, def).text;
+        return [def.label, ...vals.map(fmt), conceito, trend].join('\t');
+      });
+      const ok = copyTextFallback([`Quadro Clínico — ${stock.ticker} (${stock.name})`, header, ...lines].join('\n'));
+      showToast(ok ? 'Tabela copiada! Cole diretamente no Excel ou Google Planilhas.' : 'Não foi possível copiar automaticamente.', ok ? 'success' : 'error');
+    }
+
+    /* =========================================================================
+       14. NAVEGAÇÃO DE ABAS, TEMA E RENDERIZAÇÃO GLOBAL
+       ========================================================================= */
+    function switchTab(tabId) {
+      state.activeTab = tabId;
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      const activePanel = document.getElementById(`tab-${tabId}`);
+      if (activePanel) activePanel.classList.remove('hidden');
+
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        const active = btn.getAttribute('data-tab') === tabId;
+        btn.className = `tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all whitespace-nowrap ${
+          active
+            ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
+            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+        }`;
+      });
+
+      if (tabId === 'quadro') renderQuadroTab();
+      if (tabId === 'graficos') renderChartsTab();
+      if (tabId === 'balanco') renderBalancoTab();
+      if (tabId === 'comparador') renderComparatorTab();
+      if (tabId === 'calculadora') renderCalculatorTab();
+    }
+
+    function renderAll() {
+      renderQuickChips();
+      renderHero();
+      switchTab(state.activeTab);
+    }
+
+    function toggleTheme() {
+      const root = document.documentElement;
+      const isDark = root.classList.toggle('dark');
+      try { localStorage.setItem(STORAGE_KEY_THEME, isDark ? 'dark' : 'light'); } catch (_) {}
+      // Redesenha gráficos D3 para atualizar cores dos eixos e grades
+      if (state.activeTab === 'graficos') drawAllCharts();
+      if (state.activeTab === 'comparador') renderComparatorTab();
+    }
+
+    function initTheme() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY_THEME);
+        if (saved === 'dark') {
+          document.documentElement.classList.add('dark');
+        } else if (saved === 'light') {
+          document.documentElement.classList.remove('dark');
+        }
+      } catch (_) {}
+    }
+
+    /* =========================================================================
+       15. INICIALIZAÇÃO E LISTENERS DE EVENTOS
+       ========================================================================= */
+    window.addEventListener('DOMContentLoaded', () => {
+      try {
+        initTheme();
+        loadCustomStocks();
+        loadSyncConfig();
+        loadLiveOverlays();
+        const inp = document.getElementById('ticker-input');
+        const form = document.getElementById('search-form');
+        const dropdown = document.getElementById('autocomplete-dropdown');
+
+        inp.addEventListener('input', (e) => updateAutocomplete(e.target.value));
+        inp.addEventListener('focus', (e) => {
+          if (e.target.value.trim()) updateAutocomplete(e.target.value);
+        });
+
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const val = inp.value.trim().toUpperCase();
+          if (!val) {
+            showToast('Digite o código de uma ação (ex: ASAI3, PETR4, VALE3).', 'warn');
+            inp.focus();
+            return;
+          }
+          selectTicker(val);
+        });
+
+        // Fecha dropdown ao clicar fora
+        document.addEventListener('click', (e) => {
+          if (!form.contains(e.target)) dropdown.classList.add('hidden');
+        });
+
+        // Fecha modal com tecla Escape
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') {
+            closeIndicatorModal();
+            closeSyncModal();
+            dropdown.classList.add('hidden');
+          }
+        });
+
+        // Ao voltar para a aba, atualiza automaticamente se o cache tiver vencido
+        document.addEventListener('visibilitychange', () => {
+          if (!document.hidden && Number(state.syncConfig.intervalMin) > 0 && isTickerCacheStale(state.activeTicker) && canAutoSyncTicker(state.activeTicker)) {
+            syncTickerLive(state.activeTicker, { silent: true });
+          }
+        });
+
+        // Redimensionamento responsivo dos gráficos D3
+        let resizeTimer;
+        window.addEventListener('resize', () => {
+          clearTimeout(resizeTimer);
+          resizeTimer = setTimeout(() => {
+            if (state.activeTab === 'graficos') drawAllCharts();
+            if (state.activeTab === 'comparador') {
+              const all = getAllStocks();
+              const sA = all[state.compareA];
+              const sB = all[state.compareB];
+              if (sA && sB) {
+                const pA = sA.annualPeriods[sA.annualPeriods.length - 1];
+                const pB = sB.annualPeriods[sB.annualPeriods.length - 1];
+                drawCompareChart(sA.ticker, sB.ticker, computeHealthScore(computeIndicators(sA.data[pA])), computeHealthScore(computeIndicators(sB.data[pB])));
+              }
+            }
+          }, 150);
+        });
+
+        // Render inicial com ASAI3
+        inp.value = 'ASAI3';
+        document.getElementById('clear-search-btn').classList.remove('hidden');
+        renderAll();
+        updateHeaderSyncBadge();
+        startCountdownTicker();
+        scheduleNextAutoSync();
+
+        // Atualização automática silenciosa ao abrir o site (se elegível e vencido)
+        if (state.syncConfig.autoUpdateOnLoad && isTickerCacheStale(state.activeTicker) && canAutoSyncTicker(state.activeTicker)) {
+          syncTickerLive(state.activeTicker, { silent: true });
+        }
+      } catch (err) {
+        console.error('Erro na inicialização da aplicação:', err);
+        showToast('Erro inesperado ao inicializar a interface.', 'error');
+      }
+    });
+  </script>
+</body>
+</html>
